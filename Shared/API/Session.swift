@@ -24,6 +24,14 @@ final class Session {
 
     var isAdmin: Bool { user?.role == "admin" }
 
+    /// Les comptes déjà connectés sur cet appareil, pour passer de l'un à l'autre (Apple TV).
+    private(set) var accounts: [Account] = Account.saved {
+        didSet { Account.saved = accounts }
+    }
+
+    /// Le compte en cours, parmi `accounts`.
+    var current: Account? { user.map { Account(server: server, userID: $0.id, name: $0.displayName) } }
+
     init() {
         #if DEBUG
         // Pour les tests sur simulateur : un jeton déposé dans Documents/token-import est
@@ -52,22 +60,84 @@ final class Session {
         Keychain.token = token
         client = DroppedNeedle(server: url, token: token)
         user = auth.user
+        remember()
     }
 
     func refreshUser() async {
         if let me = try? await client?.me() { user = me }
+        remember()
     }
 
+    /// Le compte en cours rejoint la liste, avec son jeton, pour y revenir sans mot de passe.
+    private func remember() {
+        guard let account = current, let token = Keychain.token else { return }
+        Keychain.save(token, for: account.id)
+        if let index = accounts.firstIndex(of: account) { accounts[index] = account } else { accounts.append(account) }
+    }
+
+    /// Passe sur un autre compte enregistré. Ses caches ne doivent pas se mêler à ceux du précédent.
+    func use(_ account: Account) {
+        guard let token = Keychain.load(account.id), let url = URL(string: account.server) else { return }
+        clearCaches()
+        server = account.server
+        UserDefaults.standard.set(account.server, forKey: "server")
+        Keychain.token = token
+        user = nil
+        client = DroppedNeedle(server: url, token: token)
+    }
+
+    /// Le compte quitté pour en ajouter un : « Annuler » y revient.
+    private(set) var previous: Account?
+
+    func cancelAdding() {
+        if let previous { use(previous) }
+        previous = nil
+    }
+
+    /// Ajouter un compte : l'écran de connexion, les comptes enregistrés restent.
+    func addAccount() {
+        previous = current
+        clearCaches()
+        client = nil
+        user = nil
+    }
+
+    /// Oublie le compte en cours ; s'il en reste un autre, on passe dessus.
     func logout() {
+        if let account = current {
+            Keychain.save(nil, for: account.id)
+            accounts.removeAll { $0 == account }
+        }
         Keychain.token = nil
+        clearCaches()
+        client = nil
+        user = nil
+        if let next = accounts.first { use(next) }
+    }
+
+    private func clearCaches() {
         try? FileManager.default.removeItem(at: DroppedNeedle.discoverCache)
         try? FileManager.default.removeItem(at: Cover.folder)
         try? FileManager.default.removeItem(at: DroppedNeedle.responses)
         // Ses recherches ne doivent pas rester pour le compte suivant.
         UserDefaults.standard.removeObject(forKey: "searchHistory")
         UserDefaults.standard.removeObject(forKey: "listenCounts")
-        client = nil
-        user = nil
+    }
+}
+
+/// Un compte enregistré : son serveur et qui. Le jeton est dans le trousseau, sous `id`.
+struct Account: Codable, Hashable, Identifiable {
+    let server: String
+    let userID: String
+    var name: String
+
+    var id: String { server + "|" + userID }
+    static func == (a: Account, b: Account) -> Bool { a.id == b.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    static var saved: [Account] {
+        get { UserDefaults.standard.data(forKey: "accounts").flatMap { try? JSONDecoder().decode([Account].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "accounts") }
     }
 }
 
@@ -98,6 +168,26 @@ enum Keychain {
             item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
             if SecItemAdd(item as CFDictionary, nil) == errSecMissingEntitlement { fallback = newValue }
         }
+    }
+
+    /// Le jeton d'un compte enregistré.
+    static func load(_ account: String) -> String? {
+        var lookup = query
+        lookup[kSecAttrAccount] = "droppedneedle-token-" + account
+        lookup[kSecReturnData] = true
+        var result: AnyObject?
+        guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func save(_ token: String?, for account: String) {
+        var item = query
+        item[kSecAttrAccount] = "droppedneedle-token-" + account
+        SecItemDelete(item as CFDictionary)
+        guard let token else { return }
+        item[kSecValueData] = Data(token.utf8)
+        item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(item as CFDictionary, nil)
     }
 
     #if DEBUG && targetEnvironment(macCatalyst)

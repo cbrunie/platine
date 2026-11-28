@@ -31,7 +31,7 @@ private struct TVRoot: View {
                 // Rangé comme Projecteur : le compte en tête, les pages, la discothèque, puis le pied
                 // de la barre latérale de l'iPad et du Mac. Les pages sont celles de l'iPhone.
                 TabView(selection: $tab) {
-                    Tab(session.user?.displayName ?? "Compte", systemImage: "person.crop.circle", value: .account) { SettingsView().debugFold() }
+                    Tab(session.user?.displayName ?? "Profils", systemImage: "person.crop.circle", value: .account) { ProfilePicker { tab = .home }.debugFold() }
                     Tab(value: TVTab.search, role: .search) { SearchView().debugFold() }
                     Tab("Accueil", systemImage: "house", value: .home) { home.debugFold() }
                     Tab("Découvrir", systemImage: "sparkles", value: .discover) { HomeView(page: .discover).debugFold() }
@@ -46,9 +46,8 @@ private struct TVRoot: View {
                     TabSection("") {
                         Tab(unseen > 0 ? "Suivis · \(unseen)" : "Suivis", systemImage: "heart", value: TVTab.following) { stacked { FollowingView() } }
                         Tab("Demandes", systemImage: "tray.and.arrow.down", value: TVTab.requests) { stacked { RequestsView() } }
-                        if session.isAdmin {
-                            Tab("Admin", systemImage: "shield", value: TVTab.admin) { stacked { LibraryControlsView() } }
-                        }
+                        // Les réglages du compte, comme dans Projecteur ; le nom en tête change d'utilisateur.
+                        Tab("Réglages", systemImage: "gearshape", value: TVTab.settings) { SettingsView().debugFold() }
                     }
                 }
                 .tabViewStyle(.sidebarAdaptable)
@@ -103,7 +102,7 @@ extension View {
     }
 }
 
-enum TVTab: String, Hashable { case account, search, home, discover, nowPlaying, artists, albums, tracks, playlists, following, requests, downloads, admin }
+enum TVTab: String, Hashable { case account, search, home, discover, nowPlaying, artists, albums, tracks, playlists, following, requests, settings }
 
 extension TVTab {
     /// `-platineTab library` : l'onglet de départ, pour les captures. Absent des builds Release.
@@ -122,6 +121,51 @@ extension TVTab {
         #else
         nil
         #endif
+    }
+}
+
+/// Qui écoute ? Les comptes enregistrés en médaillons ; en choisir un ouvre son accueil. Un de plus
+/// pour en ajouter, par l'écran de connexion.
+private struct ProfilePicker: View {
+    let done: () -> Void
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        VStack(spacing: 60) {
+            Text("Qui écoute ?").font(.display(27, relativeTo: .largeTitle))
+            HStack(spacing: 60) {
+                ForEach(session.accounts) { account in
+                    Button {
+                        if account != session.current { session.use(account) }
+                        done()
+                    } label: {
+                        bubble(account.name, server: URL(string: account.server)?.host() ?? account.server,
+                               current: account == session.current) {
+                            Text(account.name.prefix(1).uppercased()).font(.display(36, relativeTo: .largeTitle))
+                        }
+                    }
+                }
+                Button { session.addAccount() } label: {
+                    bubble("Ajouter", server: nil, current: false) { Image(systemName: "plus").font(.system(size: 60, weight: .medium)) }
+                }
+            }
+            .buttonStyle(FocusLiftStyle())
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageBackground()
+    }
+
+    // ponytail: les initiales, pas la photo de chaque compte (il faudrait se connecter à chacun pour la lire).
+    private func bubble(_ name: String, server: String?, current: Bool, @ViewBuilder face: () -> some View) -> some View {
+        VStack(spacing: 18) {
+            face()
+                .foregroundStyle(Color.base100)
+                .frame(width: 220, height: 220)
+                .background(Color.sage.gradient, in: .circle)
+                .overlay(Circle().strokeBorder(.white, lineWidth: current ? 6 : 0).padding(-10))
+            Text(name).font(.title3)
+            if let server { Text(server).font(.caption).foregroundStyle(.secondary) }
+        }
     }
 }
 
