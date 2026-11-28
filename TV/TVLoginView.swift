@@ -16,7 +16,7 @@ struct TVLoginView: View {
                 .frame(width: 640, height: 640)
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Platine").font(.display(64, relativeTo: .largeTitle))
+                    Text("Platine").font(.display(38, relativeTo: .largeTitle))
                     Text("Ta platine pour DroppedNeedle").font(.title3).foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 20)

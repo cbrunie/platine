@@ -28,7 +28,9 @@ struct HomeView: View {
             Loaded(load: load, reloadKey: reloads, shelves: true) { home in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 32) {
-                        #if targetEnvironment(macCatalyst)
+                        #if os(tvOS)
+                        // La barre latérale nomme la page ; le compte y est aussi.
+                        #elseif targetEnvironment(macCatalyst)
                         // Tout en haut, comme le titre de Musique : on remonte sous la bande de la fenêtre.
                         Text(title).font(.display(30, relativeTo: .largeTitle)).padding(.horizontal).padding(.top, -34)
                         #else
@@ -116,7 +118,7 @@ struct HomeView: View {
             .toolbar(removing: .title)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .scrollEdgeEffectHidden(true, for: .top)
-            #else
+            #elseif !os(tvOS)
             .underEmptyBar()
             .titleAfterHeader(title, after: 60)
             #endif
@@ -249,7 +251,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             NavigationLink(value: pick.album.album) {
                 HStack(spacing: 14) {
-                    Cover(path: pick.album.artwork, size: 110, radius: 10)
+                    Cover(path: pick.album.artwork, size: 110 * TV.scale, radius: 10)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(pick.album.name).font(.headline).lineLimit(2)
                         Text(pick.album.artistName ?? "").font(.subheadline).foregroundStyle(.secondary).oneLine()
@@ -266,7 +268,7 @@ struct HomeView: View {
                                 .rotationEffect(.degrees(-90))
                             Text("\(match) %").font(.caption2.weight(.semibold).monospacedDigit())
                         }
-                        .frame(width: 46, height: 46)
+                        .frame(width: 46 * TV.scale, height: 46 * TV.scale)
                         .accessibilityLabel("\(match) % pour toi")
                     }
                 }
@@ -407,7 +409,7 @@ struct HomeView: View {
             if wide {
                 // Comme « Best New Songs » de Musique sur grand écran : des colonnes de quatre plages.
                 ScrollView(.horizontal) {
-                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(56), spacing: 0), count: 4), spacing: 24) {
+                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(56 * TV.scale), spacing: 0), count: 4), spacing: 24) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             crateRow(items, index)
                                 .containerRelativeFrame(.horizontal, count: 3, spacing: 24)

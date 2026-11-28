@@ -91,7 +91,7 @@ struct DownloadsView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .swipeActions {
+        .rowActions {
             if Self.active.contains(status) {
                 Button("Annuler", role: .destructive) { run("/downloads/tasks/\(id)/cancel") }
                 if task["has_next_source"]?.bool == true {
@@ -118,7 +118,7 @@ struct DownloadsView: View {
                 .font(.caption).foregroundStyle(.yellow).lineLimit(2)
         }
         .listRowBackground(Color.clear)
-        .swipeActions {
+        .rowActions {
             // Sans liste de fichiers, l'action vaut pour tous ceux de l'envoi.
             Button("Écarter", role: .destructive) { run("/held/\(id)/discard", body: .object([:])) }
             Button("Importer") { run("/held/\(id)/import", body: .object([:])) }.tint(.sage)
@@ -293,7 +293,7 @@ struct RadioView: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .noRowSeparator()
             }
             if !toRequest.isEmpty {
                 let count = toRequest.count
@@ -305,7 +305,7 @@ struct RadioView: View {
                 .buttonStyle(.glass)
                 .controlSize(.large)
                 .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .noRowSeparator()
                 .confirmationDialog("Demander \(plages) ?", isPresented: $confirmsRequests, titleVisibility: .visible) {
                     Button(tracks?.isEmpty == false ? "Lire et demander" : "Demander") { playAndRequest() }
                     Button("Annuler", role: .cancel) {}
@@ -363,7 +363,7 @@ struct RadioView: View {
         }
         .pageBackground()
         .navigationTitle("Radio \(title)")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .navigationDestination(isPresented: $showsRequests) { RequestsView() }
         .task {
             do {
@@ -396,7 +396,7 @@ struct RadioView: View {
         }
         .padding(.vertical, 20)
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
     }
 
     /// Sans enregistrement, le serveur ne sait pas la télécharger : on ne la montre pas.

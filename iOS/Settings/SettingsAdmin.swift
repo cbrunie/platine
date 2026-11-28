@@ -94,7 +94,7 @@ struct LibrarySettingsView: View {
                         .font(.callout.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .scrollContentBackground(.hidden)
+                        .clearScrollBackground()
                         .frame(minHeight: 100)
                 } header: {
                     Text("Script de nommage")
@@ -505,7 +505,7 @@ private struct IndexerEditor: View {
             }
             .settingsStyle()
             .navigationTitle(indexer["id"]?.string?.isEmpty == false ? "Indexeur" : "Nouvel indexeur")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Enregistrer") { save() } }

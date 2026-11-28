@@ -25,14 +25,14 @@ struct SearchView: View {
     var body: some View {
         NavigationStack {
             List {
-                #if !targetEnvironment(macCatalyst)
+                #if !targetEnvironment(macCatalyst) && !os(tvOS)
                 // Le titre et le champ dans la page : de l'air au-dessus, et entre les deux.
                 VStack(alignment: .leading, spacing: 14) {
                     PageTitle("Rechercher")
                     Coulisse.SearchField(text: $text, prompt: "Un disque, un artiste, une plage…") { remember(query) }
                 }
                 .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .noRowSeparator()
                 #endif
                 if query.isEmpty { recentSearches }
                 if loadingCatalogue, artists.isEmpty { skeletonArtists }
@@ -52,7 +52,7 @@ struct SearchView: View {
                     }
                     .scrollIndicators(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .noRowSeparator()
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
                 if loadingLibrary, library.tracks.isEmpty, library.albums.isEmpty { skeletonRows("Morceaux") }
@@ -110,7 +110,7 @@ struct SearchView: View {
                 }
             }
             .pageBackground()
-            #if targetEnvironment(macCatalyst)
+            #if targetEnvironment(macCatalyst) || os(tvOS)
             .navigationTitle("Rechercher")
             .searchable(text: $text, prompt: "Un disque, un artiste, une plage…")
             .onSubmit(of: .search) { remember(query) }
@@ -203,7 +203,7 @@ struct SearchView: View {
                 .buttonStyle(.borderless)
             }
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
             ForEach(recents, id: \.self) { recent in
                 HStack(spacing: 12) {
                     Button { text = recent } label: {
@@ -248,7 +248,7 @@ struct SearchView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .clipped()
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
         .accessibilityLabel("Artistes, chargement")
     }
 

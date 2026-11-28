@@ -204,8 +204,4 @@ private struct SidebarWatcher: UIViewRepresentable {
     }
 }
 
-extension EnvironmentValues {
-    /// Vrai quand la barre latérale de l'iPad est ouverte : le compte et les suivis y sont déjà.
-    @Entry var sidebarOpen = false
-}
 #endif

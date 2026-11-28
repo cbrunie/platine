@@ -7,6 +7,8 @@ struct PlatineTVApp: App {
     init() {
         URLProtocol.registerClass(DemoServer.self)
         if let client = Session.shared.client { Player.shared.connect(client) }
+        // Les pages de l'iPhone à l'échelle de la télé.
+        Font.displayScale = TV.scale
     }
 
     var body: some Scene {
@@ -21,27 +23,42 @@ private struct TVRoot: View {
     @State private var session = Session.shared
     @State private var player = Player.shared
     @State private var tab = TVTab.debugStart ?? .home
+    @State private var unseen = 0
 
     var body: some View {
         Group {
             if let client = session.client, !TVTab.debugLogin {
-                // Rangé comme Projecteur et JellyTV : la barre latérale, le compte en tête.
+                // Rangé comme Projecteur : le compte en tête, les pages, la discothèque, puis le pied
+                // de la barre latérale de l'iPad et du Mac. Les pages sont celles de l'iPhone.
                 TabView(selection: $tab) {
-                    Tab(session.user?.displayName ?? "Compte", systemImage: "person.crop.circle", value: .account) { TVAccount() }
-                    Tab(value: TVTab.search, role: .search) { TVSearch() }
-                    Tab("Accueil", systemImage: "house", value: .home) { TVHome() }
-                    Tab("À l'écoute", systemImage: "opticaldisc", value: .nowPlaying) { TVNowPlaying() }
+                    Tab(session.user?.displayName ?? "Compte", systemImage: "person.crop.circle", value: .account) { SettingsView().debugFold() }
+                    Tab(value: TVTab.search, role: .search) { SearchView().debugFold() }
+                    Tab("Accueil", systemImage: "house", value: .home) { home.debugFold() }
+                    Tab("Découvrir", systemImage: "sparkles", value: .discover) { HomeView(page: .discover).debugFold() }
+                    Tab("À l'écoute", systemImage: "opticaldisc", value: .nowPlaying) { TVNowPlaying().debugFold() }
                     TabSection("Discothèque") {
-                        Tab("Albums", systemImage: "square.stack", value: TVTab.library) { TVLibrary() }
-                        Tab("Playlists", systemImage: "music.note.list", value: TVTab.playlists) { TVPlaylists() }
+                        Tab("Artistes", systemImage: "music.microphone", value: TVTab.artists) { stacked { ArtistsView() } }
+                        Tab("Albums", systemImage: "square.stack", value: TVTab.albums) { stacked { AlbumsView() } }
+                        Tab("Morceaux", systemImage: "music.note", value: TVTab.tracks) { stacked { TracksView() } }
+                        Tab("Playlists", systemImage: "music.note.list", value: TVTab.playlists) { stacked { PlaylistsView() } }
+                    }
+                    // Le pied, détaché par une section sans titre (tvOS ne dessine pas de trait).
+                    TabSection("") {
+                        Tab(unseen > 0 ? "Suivis · \(unseen)" : "Suivis", systemImage: "heart", value: TVTab.following) { stacked { FollowingView() } }
+                        Tab("Demandes", systemImage: "tray.and.arrow.down", value: TVTab.requests) { stacked { RequestsView() } }
+                        if session.isAdmin {
+                            Tab("Admin", systemImage: "shield", value: TVTab.admin) { stacked { LibraryControlsView() } }
+                        }
                     }
                 }
                 .tabViewStyle(.sidebarAdaptable)
                 .environment(\.client, client)
-                .environment(\.showNowPlaying, ShowNowPlaying(tab: $tab))
+                // Un disque posé, d'où qu'il vienne : la platine en grand.
+                .onChange(of: player.queue.first?.id) { _, first in if first != nil { tab = .nowPlaying } }
                 .task(id: client.token) {
                     player.connect(client)
                     await session.refreshUser()
+                    unseen = (try? await client.unseenReleases().count) ?? 0
                 }
             } else {
                 TVLoginView()
@@ -49,13 +66,44 @@ private struct TVRoot: View {
         }
         .environment(session)
         .environment(player)
+        #if DEBUG
+        // `-platineDemo YES` : connecté au mode démo intégré, pour les captures.
+        .task {
+            guard session.client == nil, UserDefaults.standard.bool(forKey: "platineDemo") else { return }
+            session.server = "demo"
+            try? await session.login(username: "demo", password: "demo")
+        }
+        #endif
         .onPlayPauseCommand { player.toggle() }
         .tint(.sage)
         .preferredColorScheme(.dark)
     }
+
+    /// `-platineScreen album-local` : un écran de l'iPhone à la place de l'accueil, pour les captures.
+    @ViewBuilder private var home: some View {
+        #if DEBUG
+        if let screen = DebugScreen.name { DebugScreen.view(screen) } else { HomeView() }
+        #else
+        HomeView()
+        #endif
+    }
+
+    private func stacked(@ViewBuilder _ content: () -> some View) -> some View {
+        NavigationStack { content().platineDestinations() }.debugFold()
+    }
 }
 
-enum TVTab: String, Hashable { case account, home, library, playlists, nowPlaying, search }
+extension View {
+    func debugFold() -> some View {
+        #if DEBUG
+        modifier(DebugFold())
+        #else
+        self
+        #endif
+    }
+}
+
+enum TVTab: String, Hashable { case account, search, home, discover, nowPlaying, artists, albums, tracks, playlists, following, requests, downloads, admin }
 
 extension TVTab {
     /// `-platineTab library` : l'onglet de départ, pour les captures. Absent des builds Release.
@@ -77,30 +125,24 @@ extension TVTab {
     }
 }
 
-extension EnvironmentValues {
-    /// Passe sur « À l'écoute » après avoir posé un disque.
-    @Entry var showNowPlaying = ShowNowPlaying()
-}
+#if DEBUG
+/// `-platineFold YES` : le focus passe dans la page et la barre latérale se replie, pour les
+/// captures (le simulateur sans télécommande garde sinon le focus dans la barre).
+private struct DebugFold: ViewModifier {
+    @FocusState private var focused: Bool
 
-/// Un lien vers l'onglet plutôt qu'une closure, que l'environnement ne sait pas comparer.
-struct ShowNowPlaying {
-    var tab: Binding<TVTab>?
-
-    func callAsFunction() { tab?.wrappedValue = .nowPlaying }
-}
-
-/// Le compte : qui est connecté, à quel serveur, et la déconnexion.
-private struct TVAccount: View {
-    @Environment(Session.self) private var session
-
-    var body: some View {
-        VStack(spacing: 24) {
-            Image(systemName: "person.crop.circle.fill").font(.system(size: 96)).foregroundStyle(.tint)
-            Text(session.user?.displayName ?? "").font(.title2.bold())
-            Text(session.server).font(.callout).foregroundStyle(.secondary)
-            Button("Se déconnecter", role: .destructive) { session.logout() }
-                .padding(.top, 20)
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottomTrailing) {
+            if UserDefaults.standard.bool(forKey: "platineFold") {
+                Color.clear.frame(width: 1, height: 1)
+                    .focusable()
+                    .focused($focused)
+                    .task {
+                        try? await Task.sleep(for: .seconds(2))
+                        focused = true
+                    }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+#endif

@@ -53,7 +53,7 @@ struct IconTile: View {
 extension View {
     /// Les listes de réglages aux couleurs de DroppedNeedle : cartes vert sombre sur fond vert-noir.
     func settingsStyle() -> some View {
-        scrollContentBackground(.hidden)
+        clearScrollBackground()
             #if targetEnvironment(macCatalyst)
             // Le Mac ouvre un grand vide au-dessus d'une première section sans titre.
             .listSectionSpacing(.compact)
@@ -224,7 +224,7 @@ struct FormPanel: View {
         }
         .settingsStyle()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
             if spec.save != nil {
                 ToolbarItem(placement: .confirmationAction) {
@@ -304,7 +304,7 @@ struct FormPanel: View {
                 ))
                 .frame(minHeight: 80)
                 .font(.callout.monospaced())
-                .scrollContentBackground(.hidden)
+                .clearScrollBackground()
             }
             if let help = field.help {
                 Text(help).font(.caption).foregroundStyle(.secondary)
@@ -450,7 +450,7 @@ extension View {
     /// Une ligne de liste posée directement sur le dégradé, sans carte.
     func bareRow() -> some View {
         listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
     }
 }

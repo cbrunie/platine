@@ -438,7 +438,7 @@ private struct ProfileEditor: View {
         }
         .settingsStyle()
         .navigationTitle(profile["name"]?.string ?? "Profil")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     private func bool(_ path: String) -> Binding<Bool> {
@@ -472,7 +472,7 @@ private struct ScriptsEditor: View {
                     TextEditor(text: field(index, "source"))
                         .font(.callout.monospaced())
                         .frame(minHeight: kind == .naming ? 60 : 120)
-                        .scrollContentBackground(.hidden)
+                        .clearScrollBackground()
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     if kind == .naming, !balanced(scripts[index]["source"]?.string ?? "") {
@@ -548,7 +548,7 @@ private struct ProfileImportSheet: View {
             }
             .settingsStyle()
             .navigationTitle("Importer un profil")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Importer") { confirm() }.disabled(preview == nil || name.isEmpty) }
@@ -631,7 +631,7 @@ private struct ActivationWizard: View {
             }
             .settingsStyle()
             .navigationTitle("Activer le rangement")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
             .serverAlert($alert)
             .task {

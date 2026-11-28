@@ -71,7 +71,7 @@ struct OrganizePane: View {
                                 }
                             }
                         }
-                        .swipeActions { Button("Abandonner", role: .destructive) { discarding = item } }
+                        .rowActions { Button("Abandonner", role: .destructive) { discarding = item } }
                     }
                 }
                 .settingsRow()
@@ -394,7 +394,7 @@ struct OrganizeRunner: View {
             }
             .settingsStyle()
             .navigationTitle(mode == .manage ? "Prévisualiser un rangement" : "Restaurer l'état d'origine")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -565,7 +565,7 @@ struct PreviewView: View {
         }
         .settingsStyle()
         .navigationTitle(HistoryLabels.mode(detail?["mode"]?.string))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .safeAreaInset(edge: .bottom) { footer }
         .alert("Taper \(confirmationPhrase) pour appliquer", isPresented: $applying) {
             TextField(confirmationPhrase, text: $typed).textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -842,7 +842,7 @@ private struct FindingsView: View {
         }
         .settingsStyle()
         .navigationTitle(kind == .preparation ? "Préparation" : "Vérification")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .confirmationDialog(kind == .preparation ? "Accepter les identités exactes ?" : "Appliquer les réparations sûres ?",
                             isPresented: $confirming, titleVisibility: .visible) {
             Button(kind == .preparation ? "Accepter les identités" : "Appliquer") {

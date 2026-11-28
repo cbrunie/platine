@@ -1,4 +1,6 @@
+#if !os(tvOS)
 import PhotosUI
+#endif
 import SwiftUI
 
 /// Le compte et les réglages, derrière l'avatar comme dans Musique, rangés
@@ -15,7 +17,9 @@ struct SettingsView: View {
     @State private var connections: [Connection] = []
     @State private var preferences: ListeningPreferences?
     @State private var version: String?
+    #if !os(tvOS)
     @State private var photo: PhotosPickerItem?
+    #endif
     /// Change après un envoi, pour ne pas montrer l'ancienne photo en cache.
     @State private var avatarVersion = 0
     @State private var uploading = false
@@ -101,9 +105,9 @@ struct SettingsView: View {
                 }
                 .settingsRow()
             }
-            .listStyle(.insetGrouped)
+            .groupedList()
             .settingsStyle()
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 // Sur Mac et iPad, le compte est une page de la fenêtre : rien à fermer.
                 if isPresented {
@@ -136,10 +140,15 @@ struct SettingsView: View {
             let badge = AvatarBadge(initials: initials,
                                     avatar: profile?.avatarUrl.flatMap { $0.isEmpty ? nil : $0 },
                                     version: avatarVersion, uploading: uploading)
+            #if os(tvOS)
+            // Pas de photothèque sur l'Apple TV : la photo se change sur l'iPhone.
+            badge
+            #else
             PhotosPicker(selection: $photo, matching: .images) { badge }
             .buttonStyle(.plain)
             .accessibilityLabel("Changer la photo de profil")
             .onChange(of: photo) { _, item in if let item { upload(item) } }
+            #endif
 
             Text(profile?.displayName ?? session.user?.displayName ?? " ")
                 .font(.display(26, relativeTo: .title))
@@ -231,6 +240,7 @@ struct SettingsView: View {
 
     // MARK: Chargement
 
+    #if !os(tvOS)
     /// La photo est réduite à 512 px en JPEG : le serveur refuse au-delà de 5 Mo.
     private func upload(_ item: PhotosPickerItem) {
         uploading = true
@@ -255,6 +265,8 @@ struct SettingsView: View {
             }
         }
     }
+
+    #endif
 
     private func rename() {
         let name = newName.trimmingCharacters(in: .whitespaces)
@@ -407,12 +419,14 @@ private nonisolated struct AvatarBadge: View {
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             Text(initials).font(.display(34, relativeTo: .largeTitle)).foregroundStyle(Color.base100)
             if let avatar {
-                Cover(path: version == 0 ? avatar : "\(avatar)?v=\(version)", size: 96, radius: 48)
+                Cover(path: version == 0 ? avatar : "\(avatar)?v=\(version)", size: 96 * TV.scale, radius: 48 * TV.scale)
             }
             if uploading { ProgressView().tint(.white) }
         }
-        .frame(width: 96, height: 96)
+        .frame(width: 96 * TV.scale, height: 96 * TV.scale)
         .overlay(Circle().strokeBorder(Color.sage.opacity(0.6), lineWidth: 2).padding(-4))
+        #if !os(tvOS)
+        // Sur Apple TV, la photo ne se change pas : pas d'appareil photo.
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "camera.fill")
                 .font(.caption)
@@ -421,5 +435,6 @@ private nonisolated struct AvatarBadge: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.15)))
                 .foregroundStyle(Color.sage)
         }
+        #endif
     }
 }

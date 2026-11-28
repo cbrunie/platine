@@ -174,8 +174,76 @@ struct AlbumsView: View {
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 16)]
 
+    #if os(tvOS)
+    /// Sur Apple TV, comme les Films de Projecteur : les tris en liste à gauche, la grille de Coulisse,
+    /// d'un seul tenant ou en sections (lettres, artistes).
+    @AppStorage("albumsByArtist") private var byArtist = false
+    @AppStorage("albumsSectioned") private var sectioned = true
+    @State private var opened: LocalAlbum?
+
+    private var tvSections: [(title: String?, items: [LocalAlbum])] {
+        let all = sections.flatMap(\.items)
+        if sort == .listens { return [(nil, ranked)] }
+        if byArtist {
+            let sorted = all.sorted {
+                let artist = $0.artistName.localizedStandardCompare($1.artistName)
+                return artist == .orderedSame ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : artist == .orderedAscending
+            }
+            guard sectioned else { return [(nil, sorted)] }
+            var found: [(title: String?, items: [LocalAlbum])] = []
+            for album in sorted {
+                if found.last?.title == album.artistName { found[found.count - 1].items.append(album) } else { found.append((album.artistName, [album])) }
+            }
+            return found
+        }
+        return sectioned ? sections.map { ($0.letter, $0.items) } : [(nil, all)]
+    }
+
+    private var tvBody: some View {
+        HStack(alignment: .top, spacing: 0) {
+            List {
+                filter("Titre", "textformat", sort == .name && !byArtist) { sort = .name; byArtist = false }
+                filter("Artiste", "music.microphone", sort == .name && byArtist) { sort = .name; byArtist = true }
+                filter("Écoutes", "chart.bar", sort == .listens) { sort = .listens }
+            }
+            .filterList()
+            Group {
+                if ready {
+                    TVGrid(sections: tvSections, itemSize: TVGridCell<EmptyView>.size,
+                           toggle: sort == .listens ? nil : .init(title: sectioned ? "Sections" : "Grille",
+                                                                 symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") { sectioned.toggle() },
+                           select: { opened = $0 }) { album, focused in
+                        TVGridCell(title: album.name, subtitle: album.artistName, focused: focused) {
+                            Cover(path: album.cover, size: TVGridCell<EmptyView>.side, radius: 0)
+                        }
+                        .environment(\.client, client)
+                        // Une case réutilisée repart de zéro, sans la pochette de l'album d'avant.
+                        .id(album.id)
+                    }
+                    .padding(.top, -TVGridStrip.height)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .padding(.leading, -20)
+        }
+        .navigationDestination(item: $opened) { AlbumView(album: $0) }
+    }
+
+    private func filter(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            FilterRow(title: title, symbol: symbol) {
+                if on { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+    }
+    #endif
+
     var body: some View {
         Group {
+            #if os(tvOS)
+            tvBody
+            #else
             if ready, sort == .name {
                 // La grille par lettre de Coulisse, celle des films et séries de Projecteur.
                 LetterGrid(sections, columns: columns) { album in
@@ -206,6 +274,7 @@ struct AlbumsView: View {
                 .defaultScrollAnchor(DebugScreen.anchor)
                 .scrollIndicators(.never)
             }
+            #endif
         }
         .overlay {
             if let error, sections.isEmpty {
@@ -290,7 +359,7 @@ struct ArtistsView: View {
                     if !ready {
                         SkeletonRows(count: 12, side: 48, round: true)
                     } else {
-                        ListensNote(unavailable: listens == nil).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        ListensNote(unavailable: listens == nil).listRowBackground(Color.clear).noRowSeparator()
                         ForEach(ranked) { row($0) }
                     }
                 }
@@ -394,7 +463,7 @@ struct TracksView: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+                .noRowSeparator()
             }
         } row: { track in
             TrackRow(track: track) {
@@ -448,8 +517,39 @@ struct PlaylistsView: View {
     @State private var naming = false
     @State private var name = ""
     @State private var error: String?
+    #if os(tvOS)
+    @State private var opened: PlaylistSummary?
+    #endif
 
     var body: some View {
+        #if os(tvOS)
+        // La grille de Coulisse, comme les albums ; créer ou importer se fait sur l'iPhone.
+        Group {
+            if let playlists {
+                TVGrid(sections: [(nil, playlists)], itemSize: TVGridCell<EmptyView>.size, select: { opened = $0 }) { playlist, focused in
+                    TVGridCell(title: playlist.name, subtitle: playlist.isOwner == false ? "De \(playlist.ownerName ?? "quelqu'un")"
+                               : "\(playlist.trackCount ?? 0) plages", focused: focused) {
+                        PlaylistArtwork(covers: playlist.covers)
+                    }
+                    .environment(\.client, client)
+                    .id(playlist.id)
+                }
+                .padding(.top, 40 - TVGridStrip.height)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .overlay {
+            if playlists?.isEmpty == true {
+                ContentUnavailableView("Aucune playlist", systemImage: "music.note.list",
+                                       description: Text("Crée-en une sur l'iPhone ou le web : elle apparaîtra ici."))
+                    .focusable()
+            }
+        }
+        .pageBackground()
+        .navigationDestination(item: $opened) { PlaylistView(summary: $0) }
+        .task { await load() }
+        #else
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
                 if playlists == nil { SkeletonGrid(count: 7) }
@@ -498,6 +598,7 @@ struct PlaylistsView: View {
         .alert("Playlists", isPresented: .constant(error != nil)) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         .onAppear { Task { await load() } }
         .refreshable { await load() }
+        #endif
     }
 
     private func load() async {
@@ -569,7 +670,7 @@ struct PlaylistView: View {
         }
         .listStyle(.plain)
         .pageBackground()
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .heroBar(title: detail?.name ?? summary.name)
         .toolbar {
             if owned {
@@ -601,15 +702,15 @@ struct PlaylistView: View {
             }
             HStack(spacing: 16) {
                 Button { player.play(playable.shuffled(), source: source, using: client) } label: {
-                    Image(systemName: "shuffle").frame(width: 30, height: 30)
+                    Image(systemName: "shuffle").frame(width: 30 * TV.scale, height: 30 * TV.scale)
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle)
                 Button { player.play(playable, source: source, using: client) } label: {
-                    Label("Lecture", systemImage: "play.fill").font(.headline).frame(width: 140, height: 30)
+                    Label("Lecture", systemImage: "play.fill").font(.headline).frame(width: 140 * TV.scale, height: 30 * TV.scale)
                 }
                 .buttonStyle(.glassProminent).tint(.white).foregroundStyle(.black)
                 Button { player.playNext(playable, using: client) } label: {
-                    Image(systemName: "text.line.first.and.arrowtriangle.forward").frame(width: 30, height: 30)
+                    Image(systemName: "text.line.first.and.arrowtriangle.forward").frame(width: 30 * TV.scale, height: 30 * TV.scale)
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle)
             }
@@ -617,7 +718,7 @@ struct PlaylistView: View {
         }
         .frame(maxWidth: .infinity)
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
     }
 
     private var entries: some View {
@@ -661,7 +762,7 @@ struct PlaylistView: View {
         }
         .padding(.vertical, 20)
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
     }
 
     private func load() async {
@@ -736,10 +837,10 @@ struct PlaylistPicker: View {
                 }
                 .listRowBackground(Color.base200)
             }
-            .scrollContentBackground(.hidden)
+            .clearScrollBackground()
             .background(Color.base100)
             .navigationTitle("Ajouter à une playlist")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
             .overlay { if playlists == nil { ProgressView() } }
             .alert("Playlist", isPresented: .constant(error != nil)) { Button("OK") { error = nil } } message: { Text(error ?? "") }

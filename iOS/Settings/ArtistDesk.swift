@@ -137,7 +137,7 @@ private struct ArtistGroupView: View {
                 }
                 .settingsStyle()
                 .navigationTitle("Confirmer la fusion")
-                .navigationBarTitleDisplayMode(.inline)
+                .inlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Annuler") { preview = nil } }
                     ToolbarItem(placement: .confirmationAction) { Button("Fusionner") { merge(item.value) }.disabled(!agreed) }

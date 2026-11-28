@@ -220,7 +220,7 @@ private struct NewUserView: View {
             }
             .settingsStyle()
             .navigationTitle("Nouveau compte")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -278,7 +278,7 @@ private struct ImportUsersView: View {
             }
             .settingsStyle()
             .navigationTitle("Importer depuis \(Service.name(provider))")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Importer") { run() }.disabled(selected.isEmpty) }

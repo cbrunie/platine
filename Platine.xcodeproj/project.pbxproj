@@ -31,6 +31,20 @@
 			);
 			target = A1000000000000000000F106 /* PlatineTV */;
 		};
+		A1000000000000000000F122 /* Exceptions for "iOS" folder in "PlatineTV" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Integration/CarPlay.swift,
+				Integration/Siri.swift,
+				Platine.entitlements,
+				PlatineApp.swift,
+				Player/Controls.swift,
+				Player/MiniPlayer.swift,
+				Player/PlayerView.swift,
+			);
+			target = A1000000000000000000F106 /* PlatineTV */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,6 +52,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				A1000000000000000000F120 /* Exceptions for "iOS" folder in "Platine" target */,
+				A1000000000000000000F122 /* Exceptions for "iOS" folder in "PlatineTV" target */,
 			);
 			path = iOS;
 			sourceTree = "<group>";
@@ -144,6 +159,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				A1000000000000000000F102 /* TV */,
+				A1000000000000000000F002 /* iOS */,
 				A1000000000000000000F202 /* Shared */,
 			);
 			name = PlatineTV;

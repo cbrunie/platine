@@ -100,7 +100,7 @@ struct ArtistView: View {
         .defaultScrollAnchor(DebugScreen.anchor)
         .ignoresSafeArea(edges: .top)
         .pageBackground()
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .heroBar(title: artist.name)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -148,7 +148,7 @@ struct ArtistView: View {
                         if shuffling { ProgressView().tint(Color.base100) } else { Image(systemName: "play.fill") }
                     }
                     .font(.title2)
-                    .frame(width: 56, height: 56)
+                    .frame(width: 56 * TV.scale, height: 56 * TV.scale)
                     .background(Color.sage, in: .circle)
                     .foregroundStyle(Color.base100)
                 }
@@ -257,7 +257,7 @@ struct ArtistView: View {
         if !images.isEmpty {
             Shelf("Photos") {
                 ForEach(images, id: \.self) { image in
-                    Cover(path: image, size: 200, radius: 10)
+                    Cover(path: image, size: 200 * TV.scale, radius: 10)
                 }
             }
         }
@@ -506,7 +506,7 @@ struct ThisIsView: View {
                 Text("\(tracks.count) incontournables").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 16) {
                     Button { player.play(tracks.shuffled(), using: client) } label: {
-                        Image(systemName: "shuffle").frame(width: 30, height: 30)
+                        Image(systemName: "shuffle").frame(width: 30 * TV.scale, height: 30 * TV.scale)
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -515,7 +515,7 @@ struct ThisIsView: View {
                     Button { player.play(tracks, using: client) } label: {
                         Label("Lecture", systemImage: "play.fill")
                             .font(.headline)
-                            .frame(width: 140, height: 30)
+                            .frame(width: 140 * TV.scale, height: 30 * TV.scale)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.sage)
@@ -524,7 +524,7 @@ struct ThisIsView: View {
             }
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
 
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                 TrackRow(track: track) { player.play(tracks, from: index, using: client) }
@@ -533,6 +533,6 @@ struct ThisIsView: View {
         .listStyle(.plain)
         .pageBackground()
         .navigationTitle("This Is \(artist.name)")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }

@@ -74,14 +74,14 @@ struct AlbumView: View {
     var body: some View {
         List {
             VStack(spacing: 6) {
-                Cover(path: album.cover, size: 260, radius: 10)
+                Cover(path: album.cover, size: 260 * TV.scale, radius: 10)
                     .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                     .padding(.bottom, 12)
                 Text(album.name).font(.display(24, relativeTo: .title2)).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
 
             artistRow
@@ -96,7 +96,7 @@ struct AlbumView: View {
 
                 HStack(spacing: 16) {
                     Button { player.play(tracks.shuffled(), source: source, using: client) } label: {
-                        Image(systemName: "shuffle").frame(width: 30, height: 30)
+                        Image(systemName: "shuffle").frame(width: 30 * TV.scale, height: 30 * TV.scale)
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -105,14 +105,14 @@ struct AlbumView: View {
                     Button { player.play(tracks, source: source, using: client) } label: {
                         Label("Lecture", systemImage: "play.fill")
                             .font(.headline)
-                            .frame(width: 140, height: 30)
+                            .frame(width: 140 * TV.scale, height: 30 * TV.scale)
                     }
                     .buttonStyle(.glassProminent)
                     .tint(.white)
                     .foregroundStyle(.black)
 
                     Button { player.playNext(tracks, using: client) } label: {
-                        Image(systemName: "text.line.first.and.arrowtriangle.forward").frame(width: 30, height: 30)
+                        Image(systemName: "text.line.first.and.arrowtriangle.forward").frame(width: 30 * TV.scale, height: 30 * TV.scale)
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
@@ -124,7 +124,7 @@ struct AlbumView: View {
             }
             .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
 
 
             if loaded, requestsKnown, tracks.isEmpty { requestRow }
@@ -143,7 +143,7 @@ struct AlbumView: View {
                             Text(clock(duration)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
                         }
                     }
-                    .listRowSeparatorTint(.white.opacity(0.15))
+                    .noRowSeparator()
                 case let .missing(track):
                     missingRow(track)
                 }
@@ -152,13 +152,13 @@ struct AlbumView: View {
             if catalogLoaded { notes }
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .clearScrollBackground()
         .background {
             LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.6)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .animation(.easeOut(duration: 0.4), value: tint)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .heroBar(title: album.name)
         .navigationDestination(isPresented: $showsRequests) { RequestsView() }
         .toolbar {
@@ -222,18 +222,18 @@ struct AlbumView: View {
             }
             .padding(.vertical, 20)
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
         }
         let photos = [info?.albumBackUrl, info?.albumCdartUrl].compactMap(\.self)
         if !photos.isEmpty {
             Shelf("Verso et galette") {
-                ForEach(photos, id: \.self) { Cover(path: $0, size: 180, radius: 10) }
+                ForEach(photos, id: \.self) { Cover(path: $0, size: 180 * TV.scale, radius: 10) }
             }
             .padding(.top, 20)
             .padding(.bottom, 32)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
         }
     }
 
@@ -273,7 +273,7 @@ struct AlbumView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .listRowSeparatorTint(.white.opacity(0.15))
+        .noRowSeparator()
         .macRowSpacing()
     }
 
@@ -367,7 +367,7 @@ struct AlbumView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
     }
 
     private var requestStatus: some View {
@@ -414,7 +414,7 @@ struct AlbumView: View {
             }
         }
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 

@@ -56,7 +56,7 @@ struct ChartView: View {
         }
         .pageBackground()
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task(id: range) {
             items = []
             hasMore = true
@@ -91,7 +91,7 @@ struct SpotifyImportView: View {
         List {
             ForEach(playlists ?? []) { playlist in
                 HStack(spacing: 12) {
-                    Cover(path: playlist.coverUrl, size: 56, radius: 6)
+                    Cover(path: playlist.coverUrl, size: 56 * TV.scale, radius: 6)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(playlist.name).oneLine()
                         Text("^[\(playlist.trackCount) plage](inflect: true) · \(playlist.owner)")
@@ -243,7 +243,7 @@ struct FollowingView: View {
                 }
             }
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
 
             if let artists, !artists.isEmpty {
                 Section {
@@ -259,7 +259,7 @@ struct FollowingView: View {
                     }
                     .scrollIndicators(.hidden)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .listRowSeparator(.hidden)
+                    .noRowSeparator()
                 } header: {
                     Text("^[\(artists.count) artiste suivi](inflect: true)").font(.display(20, relativeTo: .title3)).foregroundStyle(.primary)
                 }
@@ -270,7 +270,7 @@ struct FollowingView: View {
                 ForEach(Array(releases.enumerated()), id: \.element.id) { index, release in
                     NavigationLink(value: release.album) {
                         HStack(spacing: 12) {
-                            Cover(path: release.album.cover, size: 56, radius: 6)
+                            Cover(path: release.album.cover, size: 56 * TV.scale, radius: 6)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(release.title).oneLine()
                                 Text(release.artistName).font(.subheadline).foregroundStyle(.secondary).oneLine()
@@ -347,7 +347,9 @@ struct CitiesView: View {
         }
         .settingsStyle()
         .navigationTitle("Villes de concerts")
+        #if !os(tvOS)
         .toolbar { EditButton() }
+        #endif
         .sheet(isPresented: $adding) {
             CitySearchSheet { city in
                 cities.append(city)
@@ -392,7 +394,7 @@ private struct CitySearchSheet: View {
                     .padding(12)
                     .background(Color.base200, in: .rect(cornerRadius: 12))
                     .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .noRowSeparator()
                 ForEach(results, id: \.self) { city in
                     Button {
                         pick(ConcertCity(cityName: city.name, latitude: city.latitude, longitude: city.longitude,
@@ -420,7 +422,7 @@ private struct CitySearchSheet: View {
             }
             .pageBackground()
             .navigationTitle("Ajouter une ville")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
             .task(id: query) {
                 error = nil

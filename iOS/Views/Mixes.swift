@@ -23,7 +23,7 @@ struct MixCard: View {
     let title: String
     let subtitle: String
     let covers: [String?]
-    var width: CGFloat = 170
+    @TVScaled var width: CGFloat = 170
     /// Le style dont cette carte porte l'emblème, à la place des pochettes.
     var genre: String? = nil
 
@@ -72,7 +72,7 @@ struct MixCard: View {
 /// La pochette d'un Daily Mix : ses artistes en médaillons, son numéro en grand, son style.
 struct DailyMixCard: View {
     let mix: HomeSection
-    var width: CGFloat = 170
+    @TVScaled var width: CGFloat = 170
 
     /// « Daily Mix 1 - Rock » : le numéro et le style.
     private var parts: (number: String, genre: String) {
@@ -106,10 +106,10 @@ struct DailyMixCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(number).font(.display(width * 0.32, relativeTo: .largeTitle))
+                        Text(number).font(.display(width / TV.scale * 0.32, relativeTo: .largeTitle))
                         if !genre.isEmpty { Text(GenreEmblem.emoji(for: genre)).font(.system(size: width * 0.14)) }
                     }
-                    Text(genre).font(.display(width * 0.1, relativeTo: .headline)).oneLine().minimumScaleFactor(0.7)
+                    Text(genre).font(.display(width / TV.scale * 0.1, relativeTo: .headline)).oneLine().minimumScaleFactor(0.7)
                 }
                 .foregroundStyle(.white)
                 .padding(width * 0.08)
@@ -130,7 +130,7 @@ struct DailyMixCard: View {
 struct DecadeCard: View {
     let decade: Decade
     let subtitle: String
-    var width: CGFloat = 170
+    @TVScaled var width: CGFloat = 170
 
     /// Une teinte par époque : orange psyché, moutarde, néon, sarcelle, bleu, violet, sauge.
     private var hue: Double {
@@ -155,7 +155,7 @@ struct DecadeCard: View {
                         .tracking(width * 0.012)
                         .opacity(0.8)
                     Text(year)
-                        .font(.display(width * (year.count > 2 ? 0.26 : 0.4), relativeTo: .largeTitle))
+                        .font(.display(width / TV.scale * (year.count > 2 ? 0.26 : 0.4), relativeTo: .largeTitle))
                         .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
                 }
                 .foregroundStyle(.white)
@@ -312,7 +312,7 @@ struct WeeklyView: View {
                 }
             }
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
 
             ForEach(Array(weekly.tracks.enumerated()), id: \.offset) { _, track in
                 let row = AlbumRow(cover: track.coverUrl ?? DroppedNeedle.cover(nil, album: track.releaseGroupMbid),
@@ -399,7 +399,7 @@ struct DiscoverSectionView: View {
         }
         .pageBackground()
         .navigationTitle(section.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }
 
@@ -416,7 +416,7 @@ struct PlaylistDiscoveryView: View {
                 List(playlists) { playlist in
                     NavigationLink(value: Route("playlist-picks-\(playlist.id)") { PlaylistPicksView(playlist: playlist) }) {
                         HStack(spacing: 12) {
-                            Cover(path: playlist.covers.first ?? nil, size: 48)
+                            Cover(path: playlist.covers.first ?? nil, size: 48 * TV.scale)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(playlist.name).oneLine()
                                 if let count = playlist.trackCount {
@@ -433,7 +433,7 @@ struct PlaylistDiscoveryView: View {
         }
         .pageBackground()
         .navigationTitle("Pioche pour une playlist")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }
 
@@ -493,7 +493,7 @@ extension PlaySource {
 /// Un album ou une playlist écoutés récemment, à la taille des plages du même rayon.
 struct SourceCard: View {
     let source: PlaySource
-    var width: CGFloat = 150
+    @TVScaled var width: CGFloat = 150
 
     @Environment(Player.self) private var player
     @Environment(\.client) private var client

@@ -232,7 +232,7 @@ private struct RecipeEntryEditor: View {
             }
             .settingsStyle()
             .navigationTitle("Nouveau format")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

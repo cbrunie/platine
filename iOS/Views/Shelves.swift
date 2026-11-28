@@ -111,7 +111,7 @@ struct PageFooter: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 12)
         .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+        .noRowSeparator()
     }
 }
 
@@ -181,7 +181,7 @@ struct SkeletonRows: View {
             }
             .macRowSpacing()
             .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .noRowSeparator()
         }
         .accessibilityHidden(true)
     }
@@ -192,7 +192,7 @@ struct SkeletonList: View {
     var body: some View {
         List { SkeletonRows() }
             .listStyle(.plain)
-            .scrollContentBackground(.hidden)
+            .clearScrollBackground()
             .scrollDisabled(true)
             .allowsHitTesting(false)
     }
@@ -314,7 +314,7 @@ struct Shelf<Content: View, More: View>: View {
     @ViewBuilder var more: More
 
     var body: some View {
-        Rail(title, content: { content }, accessory: { more })
+        Rail(title, spacing: 14 * TV.scale, content: { content }, accessory: { more })
     }
 }
 
@@ -328,7 +328,7 @@ extension Shelf where More == EmptyView {
 struct ArtistBubble: View {
     let name: String
     let image: String?
-    var size: CGFloat = 120
+    @TVScaled var size: CGFloat = 120
 
     var body: some View {
         VStack(spacing: 8) {
@@ -353,7 +353,7 @@ struct DateTile: View {
             Text(date?.formatted(.dateTime.day()) ?? "?")
                 .font(.display(26, relativeTo: .title))
         }
-        .frame(width: 56, height: 56)
+        .frame(width: 56 * TV.scale, height: 56 * TV.scale)
         .background(Color.base300, in: .rect(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.08)))
     }

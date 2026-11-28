@@ -97,7 +97,7 @@ extension View {
     func paneStyle(_ title: String) -> some View {
         settingsStyle()
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
     }
 }
 
@@ -617,7 +617,7 @@ struct ReviewDetailView: View {
         }
         .settingsStyle()
         .navigationTitle("Revue")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .confirmationDialog(confirm?.title ?? "", isPresented: .constant(confirm != nil), titleVisibility: .visible) {
             Button("Confirmer", role: confirm?.action == "exclude" ? .destructive : nil) {
                 if let action = confirm?.action { act(action) }

@@ -21,7 +21,7 @@ struct TrackRow<Accessory: View>: View {
                     Text(leading).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         .frame(minWidth: 24)
                 } else {
-                    Cover(path: track.cover, size: 44)
+                    Cover(path: track.cover, size: 44 * TV.scale)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title).oneLine().foregroundStyle(isCurrent ? Color.sage : .primary)
@@ -78,7 +78,7 @@ extension TrackRow where Accessory == EmptyView {
 /// Une piste en pochette, pour les rayons comme « Dernières écoutes ».
 struct TrackCard: View {
     let track: Track
-    var width: CGFloat = 150
+    @TVScaled var width: CGFloat = 150
     /// Le bouton lecture au survol, comme sur les albums.
     var play: (() -> Void)?
 
@@ -122,7 +122,7 @@ extension LocalAlbum {
 /// Une carte d'album pour les grilles et les rayons, comme sur le web.
 struct AlbumCard: View {
     let album: LocalAlbum
-    var width: CGFloat?
+    @TVScaled var width: CGFloat?
     /// L'album est dans les bacs : au survol du pointeur, un bouton le lance sans ouvrir sa page.
     var playable = true
 
@@ -199,7 +199,9 @@ private struct HoverPlay: ViewModifier {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: hovering || active)
+            #if !os(tvOS)
             .onHover { hovering = $0 }
+            #endif
     }
 }
 
@@ -325,4 +327,9 @@ struct Loaded<Value, Content: View>: View {
             result = .failure(error)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Vrai quand la barre latérale de l'iPad est ouverte : le compte et les suivis y sont déjà.
+    @Entry var sidebarOpen = false
 }
