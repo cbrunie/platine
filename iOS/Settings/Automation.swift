@@ -651,7 +651,7 @@ private struct ActivationWizard: View {
     @ViewBuilder
     private func step(_ root: String) -> some View {
         if proofs[root] != nil {
-            Label("Essai à blanc retenu", systemImage: "checkmark.seal.fill").foregroundStyle(Color.sage)
+            Label("Essai à blanc retenu", systemImage: "checkmark.seal.fill").sageText()
         } else if let run = runs[root] {
             let summary = run["summary"]
             if run["ready_for_confirmation"]?.bool == true {

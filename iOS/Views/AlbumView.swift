@@ -71,7 +71,98 @@ struct AlbumView: View {
 
     private var missingCount: Int { tracks.isEmpty ? 0 : max((catalog?.tracks.count ?? 0) - tracks.count, 0) }
 
+    /// Les plages, ce qu'il faut pour les demander, puis le bas de page.
+    @ViewBuilder private var rows: some View {
+        if loaded, requestsKnown, tracks.isEmpty { requestRow }
+
+        if !loaded || (tracks.isEmpty && !catalogLoaded) {
+            SkeletonRows(count: min(album.trackCount ?? 10, 20), side: nil, color: .white.opacity(0.12))
+        }
+
+        ForEach(entries) { entry in
+            switch entry {
+            case let .owned(track, number):
+                TrackRow(track: track, leading: String(number)) {
+                    player.play(tracks, from: tracks.firstIndex(of: track) ?? 0, source: source, using: client)
+                } accessory: {
+                    if let duration = track.duration {
+                        Text(clock(duration)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                .noRowSeparator()
+            case let .missing(track):
+                missingRow(track)
+            }
+        }
+
+        if catalogLoaded { notes }
+    }
+
+    #if os(tvOS)
+    /// Comme un album dans Musique sur Apple TV : la pochette, le titre et les boutons dans une colonne
+    /// fixe à gauche, les plages qui défilent à droite.
+    private var tvLayout: some View {
+        HStack(alignment: .top, spacing: 80) {
+            VStack(alignment: .leading, spacing: 18) {
+                Cover(path: album.cover, size: 440, radius: 16)
+                    .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
+                    .padding(.bottom, 12)
+                Text(album.name).font(.display(22, relativeTo: .title2)).lineLimit(2)
+                Group {
+                    if let artist = ArtistDirectory.shared.ref(id: album.artistMbid, named: album.artistName) {
+                        // Le nom de l'artiste ouvre sa page, d'un voile discret.
+                        NavigationLink(value: artist) { Text(album.artistName) }.buttonStyle(FocusTextStyle())
+                    } else {
+                        Text(album.artistName)
+                    }
+                }
+                .font(.title3).foregroundStyle(.white.opacity(0.75))
+                Text([album.year.map(String.init), album.primaryFormat?.uppercased(),
+                      tracks.isEmpty ? nil : "\(tracks.count) plages"].compactMap(\.self).joined(separator: " · "))
+                    .font(.callout).foregroundStyle(.white.opacity(0.6))
+                HStack(spacing: 20) {
+                    Button { player.play(tracks, source: source, using: client) } label: {
+                        Label("Lecture", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(.white)
+                    .foregroundStyle(.black)
+                    Button("Aléatoire", systemImage: "shuffle") { player.play(tracks.shuffled(), source: source, using: client) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                    Button("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(tracks, using: client) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                    NavigationLink(value: Route("radio-album-\(album.musicbrainzId)") {
+                        RadioView(seedType: "album", seedID: catalogID, title: album.name)
+                    }) {
+                        Label("Radio", systemImage: "dot.radiowaves.left.and.right").labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                }
+                .disabled(tracks.isEmpty)
+                .padding(.top, 10)
+            }
+            .frame(width: 440, alignment: .leading)
+            .focusSection()
+
+            List { rows }
+                .listStyle(.plain)
+                .scrollClipDisabled()
+                .focusSection()
+        }
+        .padding(.top, 40)
+    }
+    #endif
+
     var body: some View {
+        Group {
+        #if os(tvOS)
+        tvLayout
+        #else
         List {
             VStack(spacing: 6) {
                 Cover(path: album.cover, size: 260 * TV.scale, radius: 10)
@@ -127,32 +218,12 @@ struct AlbumView: View {
             .noRowSeparator()
 
 
-            if loaded, requestsKnown, tracks.isEmpty { requestRow }
-
-            if !loaded || (tracks.isEmpty && !catalogLoaded) {
-                SkeletonRows(count: min(album.trackCount ?? 10, 20), side: nil, color: .white.opacity(0.12))
-            }
-
-            ForEach(entries) { entry in
-                switch entry {
-                case let .owned(track, number):
-                    TrackRow(track: track, leading: String(number)) {
-                        player.play(tracks, from: tracks.firstIndex(of: track) ?? 0, source: source, using: client)
-                    } accessory: {
-                        if let duration = track.duration {
-                            Text(clock(duration)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.6))
-                        }
-                    }
-                    .noRowSeparator()
-                case let .missing(track):
-                    missingRow(track)
-                }
-            }
-
-            if catalogLoaded { notes }
+            rows
         }
         .listStyle(.plain)
         .clearScrollBackground()
+        #endif
+        }
         .background {
             LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.6)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
@@ -161,6 +232,7 @@ struct AlbumView: View {
         .inlineTitle()
         .heroBar(title: album.name)
         .navigationDestination(isPresented: $showsRequests) { RequestsView() }
+        #if !os(tvOS)
         .toolbar {
             NavigationLink(value: Route("radio-album-\(album.musicbrainzId)") {
                 RadioView(seedType: "album", seedID: catalogID, title: album.name)
@@ -168,6 +240,7 @@ struct AlbumView: View {
                 Label("Radio", systemImage: "dot.radiowaves.left.and.right")
             }
         }
+        #endif
         .task {
             if let path = album.cover, let image = await Cover.load(path, client: client),
                let color = Cover.tint(of: image) {

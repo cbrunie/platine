@@ -101,3 +101,27 @@ struct TVGridCell<Artwork: View>: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 }
+
+/// La grille en cours de chargement : des pochettes vides à la place des vraies, pas un sablier.
+struct TVGridSkeleton: View {
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: TVGridCell<EmptyView>.side), spacing: 40, alignment: .leading)],
+                      alignment: .leading, spacing: 40) {
+                ForEach(0 ..< 15, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 12) {
+                        RoundedRectangle(cornerRadius: 12).fill(Color.base300)
+                            .frame(width: TVGridCell<EmptyView>.side, height: TVGridCell<EmptyView>.side)
+                        Capsule().fill(Color.base300).frame(width: 170, height: 20)
+                        Capsule().fill(Color.base300).frame(width: 110, height: 16)
+                    }
+                    .pulsing()
+                }
+            }
+            .padding(.horizontal, 80)
+            .padding(.top, TVGridCell<EmptyView>.lift + 40)
+        }
+        .scrollDisabled(true)
+        .allowsHitTesting(false)
+    }
+}

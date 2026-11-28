@@ -222,7 +222,7 @@ struct AlbumsView: View {
                     }
                     .padding(.top, -TVGridStrip.height)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    TVGridSkeleton()
                 }
             }
             .padding(.leading, -20)
@@ -536,7 +536,7 @@ struct PlaylistsView: View {
                 }
                 .padding(.top, 40 - TVGridStrip.height)
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                TVGridSkeleton()
             }
         }
         .overlay {

@@ -59,8 +59,8 @@ private struct Pulsing: ViewModifier {
 
 /// Une ligne de texte qui n'est pas encore arrivée.
 struct SkeletonLine: View {
-    var width: CGFloat? = nil
-    var height: CGFloat = 12
+    @TVScaled var width: CGFloat? = nil
+    @TVScaled var height: CGFloat = 12
     /// Sur un fond teinté, comme la page d'un album, un blanc transparent prend sa couleur.
     var color = Color.base300
 
@@ -157,7 +157,7 @@ enum Dates {
 struct SkeletonRows: View {
     var count = 10
     /// Le côté de la vignette ; sans, les numéros d'un album.
-    var side: CGFloat? = 44
+    @TVScaled var side: CGFloat? = 44
     var round = false
     var color = Color.base300
 
@@ -218,7 +218,7 @@ struct SkeletonGrid: View {
 struct SkeletonShelf: View {
     let title: String
     var count = 6
-    var side: CGFloat = 150
+    @TVScaled var side: CGFloat = 150
     var round = false
 
     var body: some View {
@@ -229,8 +229,9 @@ struct SkeletonShelf: View {
                         .fill(Color.base300)
                         .frame(width: side, height: side)
                         .pulsing()
-                    SkeletonLine(width: side * 0.75)
-                    if !round { SkeletonLine(width: side * 0.45, height: 10) }
+                    // Les lignes se mettent elles-mêmes à l'échelle de la télé.
+                    SkeletonLine(width: side / TV.scale * 0.75)
+                    if !round { SkeletonLine(width: side / TV.scale * 0.45, height: 10) }
                 }
             }
         }
@@ -411,4 +412,25 @@ struct ConcertRow: View {
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
     }()
+}
+
+/// Une porte vers une autre page, de la taille d'une pochette : un symbole, un titre, une ligne.
+struct ExploreCard: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    @TVScaled var width: CGFloat = 150
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            LinearGradient(colors: [Color.sage.opacity(0.55), Color.base300], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .frame(width: width, height: width)
+                .overlay { Image(systemName: symbol).font(.system(size: width * 0.3, weight: .medium)).foregroundStyle(.white) }
+                .clipShape(.rect(cornerRadius: 8))
+            Text(title).font(.subheadline.weight(.medium)).oneLine()
+            Text(subtitle).font(.caption).foregroundStyle(.secondary).oneLine()
+        }
+        .frame(width: width)
+        .foregroundStyle(.primary)
+    }
 }

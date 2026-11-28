@@ -74,7 +74,7 @@ private struct TVRoot: View {
         }
         #endif
         .onPlayPauseCommand { player.toggle() }
-        .tint(.sage)
+        // Pas de teinte globale : elle colorerait le texte des lignes, illisible sur le blanc du focus.
         .preferredColorScheme(.dark)
     }
 

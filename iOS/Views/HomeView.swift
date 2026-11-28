@@ -27,7 +27,8 @@ struct HomeView: View {
         NavigationStack {
             Loaded(load: load, reloadKey: reloads, shelves: true) { home in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 32) {
+                    // Paresseuse : les rayons du bas ne se construisent qu'en approchant.
+                    LazyVStack(alignment: .leading, spacing: 32) {
                         #if os(tvOS)
                         // La barre latérale nomme la page ; le compte y est aussi.
                         #elseif targetEnvironment(macCatalyst)
@@ -84,6 +85,25 @@ struct HomeView: View {
 
                             moreToExplore(home)
 
+                            #if os(tvOS)
+                            // La pioche, le disquaire et les concerts : des cartes, comme le reste de la page.
+                            Shelf("Plus à fouiller") {
+                                NavigationLink(value: Route("playlist-discovery") { PlaylistDiscoveryView() }) {
+                                    ExploreCard(title: "La pioche", subtitle: "Depuis une playlist", symbol: "wand.and.stars")
+                                }
+                                .cardButton()
+                                NavigationLink(value: Route("suggestions") { SuggestionQueueView() }) {
+                                    ExploreCard(title: "Chez le disquaire", subtitle: "Des disques, un par un", symbol: "sparkles")
+                                }
+                                .cardButton()
+                                if !home.concerts.isEmpty {
+                                    NavigationLink(value: Route("concerts") { ConcertsView() }) {
+                                        ExploreCard(title: "Concerts à venir", subtitle: "\(home.concerts.count) dates", symbol: "ticket")
+                                    }
+                                    .cardButton()
+                                }
+                            }
+                            #else
                             if !home.concerts.isEmpty {
                                 VStack(alignment: .leading, spacing: 12) {
                                     HStack(alignment: .firstTextBaseline) {
@@ -104,6 +124,7 @@ struct HomeView: View {
                             .buttonStyle(.glass)
                             .controlSize(.large)
                             .padding(.horizontal)
+                            #endif
                         }
                     }
                     .padding(.vertical)
@@ -188,6 +209,7 @@ struct HomeView: View {
             }
             topPicks((discover.topPicks?.items ?? []).filter { !ignored.contains($0.id) })
             lounge(discover)
+            #if !os(tvOS)
             NavigationLink(value: Route("playlist-discovery") { PlaylistDiscoveryView() }) {
                 HStack(spacing: 14) {
                     Image(systemName: "wand.and.stars").font(.title2).foregroundStyle(Color.sage).frame(width: 34)
@@ -205,6 +227,7 @@ struct HomeView: View {
             }
             .rowButton()
             .padding(.horizontal)
+            #endif
             ForEach(discover.becauseYouListenTo ?? []) { because in
                 section("Parce que tu écoutes \(because.seedArtist)", because.section)
             }
@@ -221,6 +244,30 @@ struct HomeView: View {
     /// Comme le web : le premier en vedette avec son score, deux autres à côté.
     @ViewBuilder
     private func topPicks(_ picks: [TopPick]) -> some View {
+        #if os(tvOS)
+        // Sur la télé, un rayon comme les autres ; Radio et « Pas pour moi » à l'appui long.
+        if !picks.isEmpty {
+            Shelf("Choisis pour toi") {
+                ForEach(picks.prefix(3)) { pick in
+                    NavigationLink(value: pick.album.album) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            AlbumCard(album: pick.album.album, width: 150, playable: pick.album.inLibrary == true)
+                            if let match = pick.matchPct { Pill(text: "\(match) % pour toi", color: .sky) }
+                        }
+                    }
+                    .cardButton()
+                    .contextMenu {
+                        if let mbid = pick.album.mbid {
+                            NavigationLink(value: Route("album-radio-\(mbid)") {
+                                RadioView(seedType: "album", seedID: mbid, title: pick.album.name)
+                            }) { Label("Radio", systemImage: "dot.radiowaves.left.and.right") }
+                        }
+                        Button("Pas pour moi", systemImage: "hand.thumbsdown") { ignore(pick) }
+                    }
+                }
+            }
+        }
+        #else
         if let featured = picks.first {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Choisis pour toi").font(.display(20, relativeTo: .title3)).padding(.horizontal)
@@ -245,6 +292,7 @@ struct HomeView: View {
                 }
             }
         }
+        #endif
     }
 
     private func featuredPick(_ pick: TopPick) -> some View {
@@ -379,7 +427,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Parcourir par genre").font(.display(20, relativeTo: .title3)).padding(.horizontal)
                     ScrollView(.horizontal) {
-                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(180), spacing: 12), count: 2), spacing: 12) {
+                        LazyHGrid(rows: Array(repeating: GridItem(.fixed(180 * TV.scale), spacing: 12 * TV.scale), count: 2), spacing: 12 * TV.scale) {
                             ForEach(genres) { genre in
                                 NavigationLink(value: genre.name) {
                                     MixCard(title: genre.name.capitalized,
@@ -536,16 +584,24 @@ struct HomeView: View {
     /// Seuls les disques locaux sont indispensables ; le reste dépend des
     /// services branchés (ListenBrainz, Last.fm, Ticketmaster) et peut manquer.
     private func load() async throws -> Content {
+        // Découvrir n'attend pas la discothèque, ni l'accueil les concerts.
+        if page == .discover {
+            async let feed = try? client.home()
+            async let concerts = try? client.concerts()
+            async let discover = try? client.discover()
+            var latest = await discover
+            if latest?.generatedAt != nil { lastDiscover = latest } else { latest = lastDiscover ?? latest }
+            return await Content(recent: [], crate: [], decades: [], feed: feed, discover: latest, concerts: concerts?.items ?? [])
+        }
         async let recent = client.recentAlbums()
         async let crate = client.crate()
         async let decades = try? client.decades()
         async let feed = try? client.home()
-        async let concerts = try? client.concerts()
         async let discover = try? client.discover()
         var latest = await discover
         if latest?.generatedAt != nil { lastDiscover = latest } else { latest = lastDiscover ?? latest }
         return try await Content(recent: recent, crate: crate.items, decades: decades?.items ?? [], feed: feed, discover: latest,
-                                 concerts: concerts?.items ?? [])
+                                 concerts: [])
     }
 }
 
@@ -593,9 +649,15 @@ private struct RecommendationsStatus: View {
                 .padding(.horizontal)
             } else {
                 // Les recommandations ne se recalculent que sur demande.
+                #if os(tvOS)
+                Button("Recalculer mes recommandations", systemImage: "arrow.clockwise", action: start)
+                    .buttonStyle(.glass)
+                    .padding(.horizontal)
+                #else
                 Button("Recalculer mes recommandations", systemImage: "arrow.clockwise", action: start)
                     .font(.footnote).foregroundStyle(.secondary).buttonStyle(.borderless)
                     .padding(.horizontal)
+                #endif
             }
         }
         .task(id: computing) {

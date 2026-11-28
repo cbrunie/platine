@@ -200,3 +200,23 @@ struct RowFocusStyle: ButtonStyle {
     }
 }
 #endif
+
+extension View {
+    /// La teinte sauge ; pas sur Apple TV, où elle se lirait mal sur le blanc du focus.
+    func brandTint() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        tint(.sage)
+        #endif
+    }
+
+    /// Un texte sauge ; sur Apple TV, la couleur du texte, qui passe au noir sous le focus.
+    func sageText() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        foregroundStyle(Color.sage)
+        #endif
+    }
+}

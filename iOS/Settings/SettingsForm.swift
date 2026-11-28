@@ -66,7 +66,7 @@ extension View {
                 }
                 .ignoresSafeArea()
             }
-            .tint(.sage)
+            .brandTint()
     }
 
     func settingsRow() -> some View {

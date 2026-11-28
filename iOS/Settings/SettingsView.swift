@@ -64,7 +64,7 @@ struct SettingsView: View {
                                             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.sage)
                                         }
                                     } else {
-                                        Text("Connecter").foregroundStyle(Color.sage)
+                                        Text("Connecter").sageText()
                                     }
                                 }
                             }
