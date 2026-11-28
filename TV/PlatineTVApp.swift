@@ -31,7 +31,7 @@ private struct TVRoot: View {
                 // Rangé comme Projecteur : le compte en tête, les pages, la discothèque, puis le pied
                 // de la barre latérale de l'iPad et du Mac. Les pages sont celles de l'iPhone.
                 TabView(selection: $tab) {
-                    Tab(session.user?.displayName ?? "Profils", systemImage: "person.crop.circle", value: .account) { ProfilePicker { tab = .home }.debugFold() }
+                    Tab(session.user?.displayName ?? "Profils", systemImage: "person.crop.circle", value: .account) { WhoIsListening { tab = .home }.debugFold() }
                     Tab(value: TVTab.search, role: .search) { SearchView().debugFold() }
                     Tab("Accueil", systemImage: "house", value: .home) { home.debugFold() }
                     Tab("Découvrir", systemImage: "sparkles", value: .discover) { HomeView(page: .discover).debugFold() }
@@ -46,8 +46,8 @@ private struct TVRoot: View {
                     TabSection("") {
                         Tab(unseen > 0 ? "Suivis · \(unseen)" : "Suivis", systemImage: "heart", value: TVTab.following) { stacked { FollowingView() } }
                         Tab("Demandes", systemImage: "tray.and.arrow.down", value: TVTab.requests) { stacked { RequestsView() } }
-                        // Les réglages du compte, comme dans Projecteur ; le nom en tête change d'utilisateur.
-                        Tab("Réglages", systemImage: "gearshape", value: TVTab.settings) { SettingsView().debugFold() }
+                        // Le serveur et les comptes, comme dans Projecteur ; le nom en tête change d'utilisateur.
+                        Tab("Réglages", systemImage: "gearshape", value: TVTab.settings) { TVSettings().debugFold() }
                     }
                 }
                 .tabViewStyle(.sidebarAdaptable)
@@ -124,49 +124,79 @@ extension TVTab {
     }
 }
 
-/// Qui écoute ? Les comptes enregistrés en médaillons ; en choisir un ouvre son accueil. Un de plus
-/// pour en ajouter, par l'écran de connexion.
-private struct ProfilePicker: View {
+/// Qui écoute ? Les comptes enregistrés en médaillons ; en choisir un ouvre son accueil. On en
+/// ajoute dans Réglages.
+private struct WhoIsListening: View {
     let done: () -> Void
     @Environment(Session.self) private var session
 
     var body: some View {
-        VStack(spacing: 60) {
-            Text("Qui écoute ?").font(.display(27, relativeTo: .largeTitle))
-            HStack(spacing: 60) {
-                ForEach(session.accounts) { account in
-                    Button {
-                        if account != session.current { session.use(account) }
-                        done()
-                    } label: {
-                        bubble(account.name, server: URL(string: account.server)?.host() ?? account.server,
-                               current: account == session.current) {
-                            Text(account.name.prefix(1).uppercased()).font(.display(36, relativeTo: .largeTitle))
-                        }
-                    }
+        ProfilePicker("Qui écoute ?") {
+            ForEach(session.accounts) { account in
+                Button {
+                    if account != session.current { session.use(account) }
+                    done()
+                } label: {
+                    ProfileBubble(name: account.name, caption: account.host, current: account == session.current)
                 }
-                Button { session.addAccount() } label: {
-                    bubble("Ajouter", server: nil, current: false) { Image(systemName: "plus").font(.system(size: 60, weight: .medium)) }
-                }
+                .buttonStyle(.bubble)
             }
-            .buttonStyle(FocusLiftStyle())
         }
+    }
+}
+
+/// Les réglages de l'Apple TV, comme ceux de Projecteur : le serveur, puis les comptes. Le reste
+/// (écoute, scrobbling, administration) se règle sur l'iPhone ou le web.
+private struct TVSettings: View {
+    @Environment(Session.self) private var session
+    @State private var chosen: Account?
+
+    var body: some View {
+        @Bindable var session = session
+        VStack(alignment: .leading, spacing: 50) {
+            VStack(alignment: .leading, spacing: 14) {
+                FilterTitle("Serveur")
+                HStack(spacing: 24) {
+                    Text("DroppedNeedle").frame(width: 340, alignment: .leading)
+                    TextField("https://", text: $session.server)
+                        .textContentType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                Text("Celui des comptes que tu ajoutes ; chaque compte garde le sien.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                FilterTitle("Comptes")
+                HStack(alignment: .top, spacing: 60) {
+                    ForEach(session.accounts) { account in
+                        Button { chosen = account } label: {
+                            ProfileBubble(name: account.name, caption: account.host, current: account == session.current)
+                        }
+                        .buttonStyle(.bubble)
+                    }
+                    Button { session.addAccount() } label: { ProfileBubble(name: "Ajouter", symbol: "plus") }
+                        .buttonStyle(.bubble)
+                        .accessibilityLabel("Ajouter un compte")
+                }
+                .padding(.vertical, 24)
+            }
+        }
+        .padding(80)
+        .frame(maxWidth: 1100, alignment: .leading)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .pageBackground()
-    }
-
-    // ponytail: les initiales, pas la photo de chaque compte (il faudrait se connecter à chacun pour la lire).
-    private func bubble(_ name: String, server: String?, current: Bool, @ViewBuilder face: () -> some View) -> some View {
-        VStack(spacing: 18) {
-            face()
-                .foregroundStyle(Color.base100)
-                .frame(width: 220, height: 220)
-                .background(Color.sage.gradient, in: .circle)
-                .overlay(Circle().strokeBorder(.white, lineWidth: current ? 6 : 0).padding(-10))
-            Text(name).font(.title3)
-            if let server { Text(server).font(.caption).foregroundStyle(.secondary) }
+        .confirmationDialog(chosen?.name ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
+                            titleVisibility: .visible, presenting: chosen) { account in
+            if account != session.current { Button("Utiliser ce compte") { session.use(account) } }
+            Button("Se déconnecter", role: .destructive) { session.remove(account) }
         }
     }
+}
+
+extension Account {
+    /// Le serveur sans « https:// », sous le médaillon.
+    var host: String { URL(string: server)?.host() ?? server }
 }
 
 #if DEBUG

@@ -29,8 +29,18 @@ final class Session {
         didSet { Account.saved = accounts }
     }
 
-    /// Le compte en cours, parmi `accounts`.
-    var current: Account? { user.map { Account(server: server, userID: $0.id, name: $0.displayName) } }
+    /// Le compte en cours, parmi `accounts`. Son serveur est celui du client : `server` est le champ
+    /// des réglages, celui du prochain compte ajouté.
+    var current: Account? {
+        user.map { Account(server: client?.server.absoluteString ?? server, userID: $0.id, name: $0.displayName) }
+    }
+
+    /// Oublie un compte enregistré ; le compte en cours se déconnecte.
+    func remove(_ account: Account) {
+        if account == current { return logout() }
+        Keychain.save(nil, for: account.id)
+        accounts.removeAll { $0 == account }
+    }
 
     init() {
         #if DEBUG
