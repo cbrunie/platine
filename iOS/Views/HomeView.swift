@@ -43,13 +43,13 @@ struct HomeView: View {
                                     ForEach(player.history) { listen in
                                         if let source = listen.source {
                                             NavigationLink(value: source.route) { SourceCard(source: source) }
-                                                .buttonStyle(.plain)
+                                                .cardButton()
                                         } else {
                                             // Les plages lancées seules se suivent, comme avant.
                                             let singles = player.history.filter { $0.source == nil }.map(\.track)
                                             let start = { player.play(singles, from: singles.firstIndex(of: listen.track) ?? 0, using: client) }
                                             Button(action: start) { TrackCard(track: listen.track, play: start) }
-                                            .buttonStyle(.plain)
+                                            .cardButton()
                                         }
                                     }
                                 }
@@ -63,7 +63,7 @@ struct HomeView: View {
                                 Shelf("Fraîchement pressés") {
                                     ForEach(home.recent) { album in
                                         NavigationLink(value: album) { AlbumCard(album: album, width: 150) }
-                                            .buttonStyle(.plain)
+                                            .cardButton()
                                     }
                                 }
                             }
@@ -144,7 +144,7 @@ struct HomeView: View {
                     NavigationLink(value: Route("mix-\(mix.title)") { DiscoverSectionView(section: mix) }) {
                         DailyMixCard(mix: mix)
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
                 if let weekly = home.feed?.weeklyExploration, !weekly.tracks.isEmpty {
                     NavigationLink(value: Route("weekly-\(weekly.playlistDate)") { WeeklyView(weekly: weekly) }) {
@@ -153,13 +153,13 @@ struct HomeView: View {
                                     $0.coverUrl ?? DroppedNeedle.cover(nil, album: $0.releaseGroupMbid)
                                 })
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
                 ForEach(genres.prefix(6)) { genre in
                     NavigationLink(value: genre.name) {
                         MixCard(title: "Mix \(genre.name)", subtitle: "Tes disques de ce style", covers: [], genre: genre.name)
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
                 ForEach(home.decades.filter { !$0.albums.isEmpty }) { decade in
                     Button {
@@ -172,7 +172,7 @@ struct HomeView: View {
                         DecadeCard(decade: decade,
                                    subtitle: mixing == decade.label ? "On sort les disques…" : "Mix de ta discothèque")
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
             }
         }
@@ -203,7 +203,7 @@ struct HomeView: View {
                 .background(Color.base200, in: .rect(cornerRadius: 14))
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .rowButton()
             .padding(.horizontal)
             ForEach(discover.becauseYouListenTo ?? []) { because in
                 section("Parce que tu écoutes \(because.seedArtist)", because.section)
@@ -236,7 +236,7 @@ struct HomeView: View {
                                         if let match = pick.matchPct { Pill(text: "\(match) % pour toi", color: .sky) }
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .cardButton()
                             }
                         }
                         .padding(.horizontal)
@@ -274,7 +274,7 @@ struct HomeView: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .cardButton()
             HStack(spacing: 10) {
                 if let mbid = pick.album.mbid {
                     NavigationLink(value: Route("album-radio-\(mbid)") {
@@ -316,7 +316,7 @@ struct HomeView: View {
             Shelf("Salon d'écoute") {
                 ForEach(albums) { item in
                     NavigationLink(value: item.album) { AlbumCard(album: item.album, width: 150, playable: item.inLibrary == true) }
-                        .buttonStyle(.plain)
+                        .cardButton()
                 }
             }
         }
@@ -349,7 +349,7 @@ struct HomeView: View {
                                     .padding(8)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
             }
         }
@@ -388,7 +388,7 @@ struct HomeView: View {
                                             width: 150,
                                             genre: genre.name)
                                 }
-                                .buttonStyle(.plain)
+                                .cardButton()
                             }
                         }
                         .padding(.horizontal)
@@ -409,16 +409,17 @@ struct HomeView: View {
             if wide {
                 // Comme « Best New Songs » de Musique sur grand écran : des colonnes de quatre plages.
                 ScrollView(.horizontal) {
-                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(56 * TV.scale), spacing: 0), count: 4), spacing: 24) {
+                    LazyHGrid(rows: Array(repeating: GridItem(.fixed(56 * TV.scale), spacing: TV.scale > 1 ? 12 : 0), count: 4), spacing: 24 * TV.scale) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                             crateRow(items, index)
-                                .containerRelativeFrame(.horizontal, count: 3, spacing: 24)
+                                .containerRelativeFrame(.horizontal, count: TV.scale > 1 ? 2 : 3, spacing: 24 * TV.scale)
                         }
                     }
                     .scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .scrollIndicators(.hidden)
+                .scrollClipDisabled()
                 .contentMargins(.horizontal, 16, for: .scrollContent)
             } else {
                 ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { index, _ in
@@ -449,7 +450,7 @@ struct HomeView: View {
                             NavigationLink(value: artist) {
                                 ArtistBubble(name: item.name, image: item.imageUrl ?? DroppedNeedle.artistImage(artist.id))
                             }
-                            .buttonStyle(.plain)
+                            .cardButton()
                         }
                     }
                 } more: {
@@ -468,7 +469,7 @@ struct HomeView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.plain)
+                        .cardButton()
                     }
                 } more: {
                     seeAll(chart, title)
@@ -496,7 +497,7 @@ struct HomeView: View {
     private var headerButtons: some View {
         if page == .discover {
             NavigationLink(value: Route("requests") { RequestsView() }) { HeaderIcon("tray.and.arrow.down") }
-                .buttonStyle(.plain)
+                .cardButton()
                 .accessibilityLabel("Demandes")
         } else if !sidebarOpen {
             Menu {

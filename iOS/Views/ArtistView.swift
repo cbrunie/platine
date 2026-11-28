@@ -38,7 +38,7 @@ struct ArtistView: View {
                                     artistName: artist.name, artistMbid: artist.id, year: nil,
                                     trackCount: nil, primaryFormat: nil, coverUrl: nil
                                 )) { topSong(song, index: index) }
-                                    .buttonStyle(.plain)
+                                    .rowButton()
                             } else {
                                 topSong(song, index: index)
                             }
@@ -72,7 +72,7 @@ struct ArtistView: View {
                                 Text("\(thisIs.count) incontournables").font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .cardButton()
                     }
                 }
 
@@ -86,7 +86,7 @@ struct ArtistView: View {
                                 ArtistBubble(name: other.name,
                                              image: other.imageUrl ?? DroppedNeedle.artistImage(other.musicbrainzId))
                             }
-                            .buttonStyle(.plain)
+                            .cardButton()
                         }
                     }
                 }
@@ -102,6 +102,7 @@ struct ArtistView: View {
         .pageBackground()
         .inlineTitle()
         .heroBar(title: artist.name)
+        #if !os(tvOS)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink(value: Route("radio-artist-\(artist.id)") {
@@ -116,9 +117,17 @@ struct ArtistView: View {
                 }
             }
         }
+        #endif
         // La page gardée sur l'appareil d'abord, puis le serveur.
         .task { await DroppedNeedle.$fromDisk.withValue(true) { await load() }; await load() }
     }
+
+    /// La photo en tête : plus basse, toutes proportions gardées, sur la télé.
+    #if os(tvOS)
+    static let heroHeight: CGFloat = 540
+    #else
+    static let heroHeight: CGFloat = 380
+    #endif
 
     private var artistImage: String {
         info?.thumbUrl ?? info?.image ?? DroppedNeedle.artistImage(artist.id)
@@ -130,7 +139,7 @@ struct ArtistView: View {
             Cover(path: infoLoaded ? info?.fanartUrl ?? artistImage : nil, size: nil, radius: 0, fills: true)
                 .pulsing(!infoLoaded)
                 .frame(maxWidth: .infinity)
-                .frame(height: 380)
+                .frame(height: Self.heroHeight)
                 .clipped()
             LinearGradient(colors: [.clear, .base100], startPoint: .center, endPoint: .bottom)
             HStack(alignment: .bottom) {
@@ -152,13 +161,33 @@ struct ArtistView: View {
                     .background(Color.sage, in: .circle)
                     .foregroundStyle(Color.base100)
                 }
-                .buttonStyle(.plain)
+                .cardButton()
                 .accessibilityLabel("Lecture aléatoire de sa discothèque")
                 .disabled(owned.isEmpty)
+                #if os(tvOS)
+                // La barre d'outils de l'iPhone n'apparaît pas sur la page à image de l'Apple TV.
+                HStack(spacing: 24) {
+                    NavigationLink(value: Route("radio-artist-\(artist.id)") {
+                        RadioView(seedType: "artist", seedID: artist.id, title: artist.name)
+                    }) {
+                        Label("Radio", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    Button(followed ? "Suivi" : "Suivre", systemImage: followed ? "checkmark" : "plus") { toggleFollow() }
+                }
+                .buttonStyle(.glass)
+                .padding(.leading, 24)
+                #endif
             }
             .padding()
+            #if os(tvOS)
+            .padding(.horizontal, 80)
+            #endif
         }
-        .frame(height: 380)
+        .frame(height: Self.heroHeight)
+        #if os(tvOS)
+        // Jusqu'aux bords de l'écran, sous les marges de tvOS ; le texte reste aligné sur la page.
+        .padding(.horizontal, -80)
+        #endif
     }
 
     // MARK: Concerts
@@ -338,7 +367,7 @@ struct ArtistView: View {
                             .foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
             }
         }

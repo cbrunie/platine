@@ -155,3 +155,48 @@ struct TVScaled<Value: TVScalable> {
 protocol TVScalable { var tvScaled: Self { get } }
 extension CGFloat: TVScalable { var tvScaled: CGFloat { self * TV.scale } }
 extension Optional: TVScalable where Wrapped == CGFloat { var tvScaled: CGFloat? { map { $0 * TV.scale } } }
+
+extension View {
+    /// Une carte (pochette, médaillon) : sur Apple TV, elle grandit sous le focus comme dans
+    /// Projecteur, sans le plateau blanc de tvOS qui débordait sur les voisines.
+    func cardButton() -> some View {
+        #if os(tvOS)
+        buttonStyle(FocusLiftStyle())
+        #else
+        buttonStyle(.plain)
+        #endif
+    }
+
+    /// Une ligne (une plage, un concert) : sur Apple TV, un voile clair dans ses propres limites.
+    func rowButton() -> some View {
+        #if os(tvOS)
+        buttonStyle(RowFocusStyle())
+        #else
+        buttonStyle(.plain)
+        #endif
+    }
+}
+
+#if os(tvOS)
+/// Le voile d'une ligne sous le focus, tenu dans son cadre : rien ne déborde sur les voisines.
+struct RowFocusStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(label: configuration.label, pressed: configuration.isPressed)
+    }
+
+    private struct Row<Label: View>: View {
+        let label: Label
+        let pressed: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            label
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(.white.opacity(focused ? 0.16 : 0), in: .rect(cornerRadius: 16))
+                .scaleEffect(pressed ? 0.98 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+#endif

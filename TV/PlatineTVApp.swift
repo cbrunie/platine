@@ -36,10 +36,10 @@ private struct TVRoot: View {
                     Tab("Accueil", systemImage: "house", value: .home) { home.debugFold() }
                     Tab("Découvrir", systemImage: "sparkles", value: .discover) { HomeView(page: .discover).debugFold() }
                     Tab("À l'écoute", systemImage: "opticaldisc", value: .nowPlaying) { TVNowPlaying().debugFold() }
+                    // Sans Morceaux : la barre tient sans défiler (les plages sont dans les albums et la recherche).
                     TabSection("Discothèque") {
                         Tab("Artistes", systemImage: "music.microphone", value: TVTab.artists) { stacked { ArtistsView() } }
                         Tab("Albums", systemImage: "square.stack", value: TVTab.albums) { stacked { AlbumsView() } }
-                        Tab("Morceaux", systemImage: "music.note", value: TVTab.tracks) { stacked { TracksView() } }
                         Tab("Playlists", systemImage: "music.note.list", value: TVTab.playlists) { stacked { PlaylistsView() } }
                     }
                     // Le pied, détaché par une section sans titre (tvOS ne dessine pas de trait).

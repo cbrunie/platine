@@ -46,7 +46,7 @@ struct SearchView: View {
                                                  image: artist.thumbUrl ?? DroppedNeedle.artistImage(artist.musicbrainzId),
                                                  size: 90)
                                 }
-                                .buttonStyle(.plain)
+                                .cardButton()
                             }
                         }
                     }

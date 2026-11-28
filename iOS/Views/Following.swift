@@ -27,7 +27,7 @@ struct ChartView: View {
                             NavigationLink(value: artist) {
                                 ArtistBubble(name: item.name, image: item.imageUrl ?? DroppedNeedle.artistImage(artist.id), size: 100)
                             }
-                            .buttonStyle(.plain)
+                            .cardButton()
                             .onAppear { if index == items.count - 1 { Task { await loadMore() } } }
                         }
                     }
@@ -43,7 +43,7 @@ struct ChartView: View {
                                 else if item.requested == true { Pill(text: "Demandé", color: .sky) }
                             }
                         }
-                        .buttonStyle(.plain)
+                        .cardButton()
                         .onAppear { if index == items.count - 1 { Task { await loadMore() } } }
                     }
                 }
@@ -192,7 +192,7 @@ struct FollowingView: View {
                             NavigationLink(value: ArtistRef(id: artist.mbid, name: artist.name)) {
                                 ArtistBubble(name: artist.name, image: artist.imageUrl ?? DroppedNeedle.artistImage(artist.mbid), size: 120)
                             }
-                            .buttonStyle(.plain)
+                            .cardButton()
                         }
                     }
                 }
@@ -210,7 +210,7 @@ struct FollowingView: View {
                                     if release.inLibrary == true { Pill(text: "Dans les bacs") }
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .cardButton()
                             .onAppear { if index == releases.count - 1 { Task { await loadMore() } } }
                         }
                     }
@@ -253,7 +253,7 @@ struct FollowingView: View {
                                 NavigationLink(value: ArtistRef(id: artist.mbid, name: artist.name)) {
                                     ArtistBubble(name: artist.name, image: artist.imageUrl ?? DroppedNeedle.artistImage(artist.mbid), size: 84)
                                 }
-                                .buttonStyle(.plain)
+                                .cardButton()
                             }
                         }
                     }

@@ -261,7 +261,7 @@ struct GenreView: View {
             Shelf(title) {
                 ForEach(items) { item in
                     NavigationLink(value: item.album) { AlbumCard(album: item.album, width: 150, playable: item.inLibrary == true) }
-                        .buttonStyle(.plain)
+                        .cardButton()
                 }
             }
         }
@@ -276,7 +276,7 @@ struct GenreView: View {
                     NavigationLink(value: artist) {
                         ArtistBubble(name: item.name, image: item.imageUrl ?? DroppedNeedle.artistImage(artist.id))
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
             }
         }
@@ -389,9 +389,9 @@ struct DiscoverSectionView: View {
                         NavigationLink(value: artist) {
                             ArtistBubble(name: item.name, image: item.imageUrl ?? DroppedNeedle.artistImage(artist.id), size: 100)
                         }
-                        .buttonStyle(.plain)
+                        .cardButton()
                     } else if item.mbid != nil {
-                        NavigationLink(value: item.album) { AlbumCard(album: item.album, playable: item.inLibrary == true) }.buttonStyle(.plain)
+                        NavigationLink(value: item.album) { AlbumCard(album: item.album, playable: item.inLibrary == true) }.cardButton()
                     }
                 }
             }

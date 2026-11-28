@@ -345,7 +345,7 @@ struct AlbumView: View {
         Group {
             if albumRequested {
                 Button { showsRequests = true } label: { requestStatus }
-                    .buttonStyle(.plain)
+                    .cardButton()
                     .accessibilityHint("Ouvre les demandes")
             } else {
                 VStack(spacing: 8) {

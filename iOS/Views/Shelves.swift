@@ -314,7 +314,12 @@ struct Shelf<Content: View, More: View>: View {
     @ViewBuilder var more: More
 
     var body: some View {
+        #if os(tvOS)
+        // La place du soulèvement au focus, sous le titre et autour des cartes.
+        Rail(title, spacing: 14 * TV.scale, content: { content.padding(.vertical, 24) }, accessory: { more })
+        #else
         Rail(title, spacing: 14 * TV.scale, content: { content }, accessory: { more })
+        #endif
     }
 }
 
@@ -388,7 +393,7 @@ struct ConcertRow: View {
         .contentShape(.rect)
 
         if let link = concert.ticketUrl.flatMap(URL.init(string:)) {
-            Link(destination: link) { row }.buttonStyle(.plain)
+            Link(destination: link) { row }.rowButton()
         } else {
             row
         }

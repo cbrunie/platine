@@ -15,7 +15,7 @@ struct LibraryView: View {
                     PageTitle("Discothèque") {
                         if session.isAdmin {
                             NavigationLink { LibraryControlsView() } label: { HeaderIcon("shield") }
-                                .buttonStyle(.plain)
+                                .cardButton()
                                 .accessibilityLabel("Admin")
                         }
                     }
@@ -36,7 +36,7 @@ struct LibraryView: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 20) {
                                 if recent == nil { SkeletonGrid(count: 6) }
                                 ForEach(recent ?? []) { album in
-                                    NavigationLink(value: album) { AlbumCard(album: album) }.buttonStyle(.plain)
+                                    NavigationLink(value: album) { AlbumCard(album: album) }.cardButton()
                                 }
                             }
                         }
@@ -75,7 +75,7 @@ struct LibraryView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 44) }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .rowButton()
     }
 }
 
@@ -247,7 +247,7 @@ struct AlbumsView: View {
             if ready, sort == .name {
                 // La grille par lettre de Coulisse, celle des films et séries de Projecteur.
                 LetterGrid(sections, columns: columns) { album in
-                    NavigationLink(value: album) { AlbumCard(album: album) }.buttonStyle(.plain)
+                    NavigationLink(value: album) { AlbumCard(album: album) }.cardButton()
                 }
             } else {
                 ScrollView {
@@ -265,7 +265,7 @@ struct AlbumsView: View {
                                         }
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .cardButton()
                             }
                         }
                         .padding()
@@ -568,7 +568,7 @@ struct PlaylistsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                 }
             }
             .padding()
@@ -882,7 +882,7 @@ struct RecentAlbumsView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 20)], spacing: 24) {
                 if albums == nil { SkeletonGrid() }
                 ForEach(albums ?? []) { album in
-                    NavigationLink(value: album) { AlbumCard(album: album) }.buttonStyle(.plain)
+                    NavigationLink(value: album) { AlbumCard(album: album) }.cardButton()
                 }
             }
             .padding()

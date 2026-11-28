@@ -39,7 +39,7 @@ struct TrackRow<Accessory: View>: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .rowButton()
         .listRowBackground(Color.clear)
         .macRowSpacing()
         .contextMenu {
@@ -192,7 +192,7 @@ private struct HoverPlay: ViewModifier {
                         .foregroundStyle(Color.base100)
                         .shadow(color: .black.opacity(0.4), radius: 8, y: 3)
                     }
-                    .buttonStyle(.plain)
+                    .cardButton()
                     .padding(8)
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
                     .accessibilityLabel(playing ? "Pause" : label)
