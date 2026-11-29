@@ -59,6 +59,14 @@ private struct TVRoot: View {
                 .onChange(of: player.queue.first?.id) { _, first in if first != nil { tab = .nowPlaying } }
                 // La pile vidée, l'onglet disparaît : retour à l'accueil.
                 .onChange(of: player.current == nil) { _, stopped in if stopped, tab == .nowPlaying { tab = .home } }
+                #if DEBUG
+                // `-platinePlay YES` : le bac en lecture au lancement, pour les captures d'À l'écoute.
+                .task {
+                    guard UserDefaults.standard.bool(forKey: "platinePlay"), player.current == nil else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    if let crate = try? await client.crate() { player.play(crate.items.map(\.track), using: client) }
+                }
+                #endif
                 .task(id: client.token) {
                     player.connect(client)
                     await session.refreshUser()

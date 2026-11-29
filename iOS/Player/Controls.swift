@@ -116,20 +116,6 @@ private struct HiddenVolumeView: UIViewRepresentable {
     func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 
-/// Un vinyle dessiné : le bord, un sillon, l'étiquette et son trou.
-struct VinylGlyph: View {
-    var body: some View {
-        ZStack {
-            Circle().strokeBorder(lineWidth: 2)
-            Circle().strokeBorder(lineWidth: 1).padding(5).opacity(0.6)
-            Circle().frame(width: 7, height: 7)
-            Circle().fill(.black).frame(width: 2, height: 2).blendMode(.destinationOut)
-        }
-        .compositingGroup()
-        .frame(width: 22, height: 22)
-    }
-}
-
 /// Le bouton AirPlay du système.
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
