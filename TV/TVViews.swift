@@ -140,7 +140,6 @@ struct TVNowPlaying: View {
                         let hidden = !queue && index != player.index
                         cell(index, track).id(index)
                             .opacity(hidden ? 0 : 1)
-                            .scaleEffect(hidden ? 0.92 : 1)
                             .disabled(hidden)
                             // Ici, pas dans le bouton : `@AppStorage` ne suit pas `withAnimation`.
                             .animation(.easeInOut(duration: 0.6), value: queue)
@@ -196,13 +195,17 @@ struct TVNowPlaying: View {
     private var buttons: some View {
         HStack(spacing: 24) {
             Spacer()
-            // Aléatoire et répétition ne servent qu'avec la file à l'écran.
-            if queue, !lyrics {
+            // Aléatoire et répétition ne servent qu'avec la file à l'écran : ils s'effacent en fondu,
+            // à leur place (cœur et « ••• » sont calés à droite, rien ne bouge).
+            Group {
                 round("shuffle", "shuffle") { player.shuffleUpcoming() }
                 round(player.repeatMode == .one ? "repeat.1" : "repeat", "repeat") {
                     player.repeatMode = switch player.repeatMode { case .off: .all; case .all: .one; case .one: .off }
                 }
             }
+            .opacity(queue && !lyrics ? 1 : 0)
+            .disabled(!queue || lyrics)
+            .animation(.easeInOut(duration: 0.6), value: queue && !lyrics)
             if let track = player.current {
                 round(hearts.contains(track) ? "heart.fill" : "heart", "heart") {
                     Task { await hearts.toggle(track, client) }
