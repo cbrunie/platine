@@ -80,6 +80,8 @@ struct TVNowPlaying: View {
             }
             .frame(height: 630)
             .padding(.top, 62)
+            // Au repos, le bas effacé : le carrousel descend au milieu de l'écran.
+            .offset(y: idle ? 70 : 0)
             // Sous le carrousel, tout s'efface au repos, sans que rien ne bouge.
             VStack(spacing: 0) {
                 buttons.frame(height: 70)
@@ -129,7 +131,7 @@ struct TVNowPlaying: View {
         } caption: {
             VStack(spacing: 4) {
                 HStack(spacing: 8) {
-                    if current { Image(systemName: "chart.bar.fill").symbolEffect(.variableColor.iterative, isActive: player.isPlaying) }
+                    if current { Equalizer(playing: player.isPlaying).frame(width: 26, height: 22) }
                     Text(track.title).oneLine()
                 }
                 .font(.system(size: 26, weight: .medium))
@@ -282,6 +284,27 @@ private struct RoundStyle: ButtonStyle {
     }
 }
 
+/// L'égaliseur de Musique devant le morceau en cours : des barres qui montent et descendent au
+/// hasard pendant la lecture, au repos à l'arrêt.
+private struct Equalizer: View {
+    let playing: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.22)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate / 0.22)
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(0 ..< 4, id: \.self) { bar in
+                    // Un pseudo-hasard stable par barre et par instant : pas de saut à chaque redessin.
+                    let level = playing ? 0.25 + 0.75 * Double((tick &* 7919 &+ bar &* 104_729) % 97) / 96 : 0.25
+                    Capsule().frame(width: 4).frame(height: 22 * level)
+                }
+            }
+            .frame(height: 22, alignment: .bottom)
+            .animation(.easeInOut(duration: 0.22), value: tick)
+        }
+    }
+}
+
 /// Une case du carrousel : son visuel, qui grandit au focus, et sa légende dessous.
 private struct CarouselCard<Art: View, Caption: View>: View {
     let side: CGFloat
@@ -290,7 +313,8 @@ private struct CarouselCard<Art: View, Caption: View>: View {
     @Environment(\.isFocused) private var focused
 
     var body: some View {
-        VStack(spacing: 22) {
+        // La pochette agrandie au focus (6 %) déborde de 3 % en bas : la légende s'écarte d'autant.
+        VStack(spacing: focused ? 22 + side * 0.03 : 22) {
             art
                 .frame(width: side, height: side)
                 .shadow(color: .black.opacity(focused ? 0.55 : 0.3), radius: focused ? 30 : 14, y: focused ? 20 : 8)
