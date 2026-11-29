@@ -2,48 +2,57 @@ import SwiftUI
 
 // MARK: À l'écoute
 
-/// À l'écoute, rangé comme Musique : le nom de l'album en haut, la file d'attente en carrousel de
-/// pochettes (le morceau en cours au centre, les suivants à droite ; en choisir un le lance), les
-/// commandes, la barre de lecture, et en bas les paroles ou la file. En mode platine, le disque en
-/// cours tourne au centre et les pochettes des suivants attendent leur tour.
-/// Sans toucher la télécommande, tout s'efface au bout de quelques secondes : reste la musique.
+/// À l'écoute, au point près comme Musique (mesuré sur sa capture, en points d'un écran 1920 × 1080) :
+/// l'album en haut, la file en carrousel de pochettes (le morceau en cours au centre, les suivants à
+/// droite), les ronds aléatoire, répétition, cœur et « ••• » à droite, la barre de lecture, puis en
+/// bas « Infos », lecture/pause au centre et le choix paroles / pochettes / platine.
+/// Sans toucher la télécommande, tout ce qui est sous le carrousel s'efface ; rien ne bouge.
 struct TVNowPlaying: View {
     @Environment(Player.self) private var player
-    @AppStorage("turntable") private var turntable = true
+    @Environment(\.client) private var client
+    @AppStorage("turntable") private var turntable = false
     @State private var lyrics = false
     @State private var idle = false
     @State private var touched = Date.now
     @State private var settling = Date.distantPast
+    @State private var info = false
+    @State private var pushed: Route?
+    @State private var hearts = Hearts()
     @FocusState private var focus: Focus?
 
     private enum Focus: Hashable { case track(Int), control(String) }
+    private enum Mode: Hashable { case lyrics, covers, turntable }
     private static let idleAfter: Duration = .seconds(6)
-    private static let side: CGFloat = 440
+    private static let side: CGFloat = 520
+    private static let margin: CGFloat = 80
+
+    private var mode: Binding<Mode> {
+        Binding(get: { lyrics ? .lyrics : turntable ? .turntable : .covers }) { new in
+            lyrics = new == .lyrics
+            if new != .lyrics { turntable = new == .turntable }
+        }
+    }
 
     var body: some View {
-        let track = player.current
-        ZStack {
-            if let track {
-                if idle, turntable { resting(track) } else { playing(track) }
-            } else {
-                VStack(spacing: 40) {
-                    Text("Platine à l'arrêt").font(.display(46, relativeTo: .largeTitle))
-                    Button("Lire le bac", systemImage: "opticaldisc.fill") { Task { await player.playCrate() } }
-                }
+        NavigationStack {
+            Group {
+                if let track = player.current { page(track) } else { stopped }
             }
+            .navigationDestination(item: $pushed) { $0.page }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { backdrop(track) }
-        .animation(.easeInOut(duration: 0.6), value: idle)
-        // Le moindre geste réveille l'écran ; sans geste, il se repose.
-        // Le focus qui suit la bascule repos/éveil n'est pas un geste : sinon l'écran se réveillerait aussitôt.
         .onChange(of: focus) { if Date.now > settling { wake() } }
         .onChange(of: idle) { settling = .now.addingTimeInterval(1.5) }
         .onMoveCommand { _ in wake() }
         .task(id: touched) {
             try? await Task.sleep(for: Self.idleAfter)
+            #if DEBUG
+            // `-platineAwake YES` : jamais au repos, pour les captures.
+            if UserDefaults.standard.bool(forKey: "platineAwake") { return }
+            #endif
             if !Task.isCancelled, player.isPlaying { idle = true }
         }
+        .task(id: client.token) { await hearts.load(client) }
+        .fullScreenCover(isPresented: $info) { if let track = player.current { TrackInfo(track: track) } }
     }
 
     private func wake() {
@@ -51,64 +60,44 @@ struct TVNowPlaying: View {
         touched = .now
     }
 
-    // MARK: Disposition
+    private var stopped: some View {
+        VStack(spacing: 40) {
+            Text("Platine à l'arrêt").font(.display(46, relativeTo: .largeTitle))
+            Button("Lire le bac", systemImage: "opticaldisc.fill") { Task { await player.playCrate() } }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 
-    /// La page éveillée ; au repos sans platine, seuls le carrousel et le morceau restent.
-    private func playing(_ track: Track) -> some View {
+    // MARK: Page
+
+    private func page(_ track: Track) -> some View {
         VStack(spacing: 0) {
-            Text(track.album).font(.system(size: 28)).foregroundStyle(.secondary).oneLine()
-                .padding(.top, 40)
+            Text(track.album).font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
+                .frame(height: 36)
+                .padding(.top, 72)
             Group {
                 if lyrics { LyricsView(track: track).frame(maxWidth: 1100) } else { carousel }
             }
-            // Une hauteur fixe : les commandes dessous ne la chevauchent jamais.
-            .frame(height: Self.side + 150)
-            // Au repos, comme Musique : le carrousel seul, plus grand, au milieu de l'écran.
-            .scaleEffect(idle ? 1.25 : 1, anchor: .top)
-            .padding(.top, idle ? 90 : 20)
+            .frame(height: 630)
+            .padding(.top, 62)
+            // Sous le carrousel, tout s'efface au repos, sans que rien ne bouge.
+            VStack(spacing: 0) {
+                buttons.frame(height: 70)
+                progress.padding(.top, 29)
+                bottom.frame(height: 67).padding(.top, 27)
+            }
+            .padding(.horizontal, Self.margin)
+            .opacity(idle ? 0 : 1)
+            .disabled(idle)
             Spacer(minLength: 0)
-            if !idle {
-                VStack(spacing: 22) {
-                    controls
-                    progress
-                    HStack {
-                        if let error = player.error {
-                            Label("Le disque saute : \(error)", systemImage: "exclamationmark.triangle.fill")
-                                .font(.callout).foregroundStyle(.yellow)
-                        }
-                        Spacer()
-                        Picker("Affichage", selection: $lyrics) {
-                            Image(systemName: "quote.bubble").tag(true)
-                            Image(systemName: "list.bullet").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 220)
-                        .focused($focus, equals: .control("view"))
-                    }
-                }
-                .padding(.horizontal, 80)
-                .padding(.bottom, 40)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .background { backdrop(track) }
+        .animation(.easeInOut(duration: 0.5), value: idle)
     }
 
-    /// Au repos en mode platine : le disque qui tourne en grand, le morceau dessous.
-    private func resting(_ track: Track) -> some View {
-        // Un appui réveille l'écran, sans rien lancer.
-        Button { wake() } label: {
-            VStack(spacing: 40) {
-                Turntable(cover: track.cover, isPlaying: player.isPlaying)
-                    .frame(width: 720, height: 720)
-                title(track, size: 34)
-            }
-        }
-        .buttonStyle(.bubble)
-        .focused($focus, equals: .control("resting"))
-        .transition(.opacity)
-    }
-
-    /// Le morceau en cours au centre, les suivants à droite ; à gauche, rien, comme Musique.
+    /// Le morceau en cours au centre, les suivants à droite, à la même taille ; à gauche, rien.
     private var carousel: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -123,7 +112,6 @@ struct TVNowPlaying: View {
                     }
                 }
                 .padding(.horizontal, (1920 - Self.side) / 2)
-                .padding(.vertical, 20)
             }
             .scrollClipDisabled()
             .scrollIndicators(.never)
@@ -131,78 +119,122 @@ struct TVNowPlaying: View {
         }
     }
 
-    /// Une case du carrousel : le disque qui tourne (platine) ou la pochette pour le morceau en cours,
-    /// la pochette pour les suivants.
     private func card(_ track: Track, current: Bool) -> some View {
-        let side = current ? Self.side : Self.side * 0.86
-        return CarouselCard(side: side) {
+        CarouselCard(side: Self.side) {
             if current, turntable {
                 Turntable(cover: track.cover, isPlaying: player.isPlaying, showsArm: false)
             } else {
-                Cover(path: track.cover, size: side, radius: 14)
+                Cover(path: track.cover, size: Self.side, radius: 12)
             }
         } caption: {
-            title(track, size: current ? 26 : 24, playing: current && player.isPlaying)
-        }
-    }
-
-    private func title(_ track: Track, size: CGFloat, playing: Bool = false) -> some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                if playing { Image(systemName: "waveform").symbolEffect(.variableColor.iterative) }
-                Text(track.title).oneLine()
+            VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                    if current { Image(systemName: "chart.bar.fill").symbolEffect(.variableColor.iterative, isActive: player.isPlaying) }
+                    Text(track.title).oneLine()
+                }
+                .font(.system(size: 26, weight: .medium))
+                // Au repos, comme Musique : l'artiste et l'album.
+                Text(current && idle ? "\(track.artist) — \(track.album)" : track.artist)
+                    .font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
             }
-            .font(.system(size: size, weight: .medium))
-            Text(track.artist).font(.system(size: size * 0.85)).foregroundStyle(.secondary).oneLine()
         }
-        .multilineTextAlignment(.center)
     }
 
-    /// Lecture/pause (Musique la laisse à la télécommande ; ici elle est aussi à l'écran), aléatoire,
-    /// répétition et le mode platine, en ronds de verre sous le carrousel, à droite.
-    private var controls: some View {
+    // MARK: Commandes
+
+    /// Aléatoire, répétition, cœur et « ••• », à droite, en ronds de verre sans couleur.
+    private var buttons: some View {
         HStack(spacing: 24) {
             Spacer()
-            round(player.isPlaying ? "pause.fill" : "play.fill", "toggle") { player.toggle() }
             round("shuffle", "shuffle") { player.shuffleUpcoming() }
-            round(player.repeatMode == .one ? "repeat.1" : "repeat", "repeat", on: player.repeatMode != .off) {
+            round(player.repeatMode == .one ? "repeat.1" : "repeat", "repeat") {
                 player.repeatMode = switch player.repeatMode { case .off: .all; case .all: .one; case .one: .off }
             }
-            Button { turntable.toggle() } label: {
-                VinylGlyph().scaleEffect(1.4).frame(width: 66, height: 66)
+            if let track = player.current {
+                round(hearts.contains(track) ? "heart.fill" : "heart", "heart") {
+                    Task { await hearts.toggle(track, client) }
+                }
+                Menu {
+                    if let route = track.albumRoute { Button("Voir l'album", systemImage: "square.stack") { pushed = route } }
+                    if let route = track.artistRoute { Button("Voir l'artiste", systemImage: "music.microphone") { pushed = route } }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 26, weight: .semibold)).frame(width: 70, height: 70)
+                }
+                .buttonStyle(RoundStyle())
+                .focused($focus, equals: .control("more"))
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .tint(turntable ? Color.sage : nil)
-            .focused($focus, equals: .control("turntable"))
-            .accessibilityLabel("Mode platine")
         }
     }
 
-    private func round(_ symbol: String, _ id: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+    private func round(_ symbol: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 26, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 66, height: 66)
+                .frame(width: 70, height: 70)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .tint(on ? Color.sage : nil)
+        .buttonStyle(RoundStyle())
         .focused($focus, equals: .control(id))
     }
 
+    /// La barre fine sur toute la largeur ; le temps écoulé sous la tête de lecture, le restant à droite.
     private var progress: some View {
-        VStack(spacing: 10) {
-            ProgressView(value: min(player.elapsed, max(player.duration, 1)), total: max(player.duration, 1))
-                .tint(.white)
-            HStack {
-                Text(clock(player.elapsed))
-                Spacer()
-                Text("-" + clock(max(player.duration - player.elapsed, 0)))
+        let fraction = player.duration > 0 ? min(max(player.elapsed / player.duration, 0), 1) : 0
+        return VStack(alignment: .leading, spacing: 10) {
+            GeometryReader { geometry in
+                Capsule().fill(.white.opacity(0.25))
+                    .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.85)).frame(width: geometry.size.width * fraction) }
             }
+            .frame(height: 8)
+            GeometryReader { geometry in
+                ZStack(alignment: .topLeading) {
+                    Text(clock(player.elapsed))
+                        .fixedSize()
+                        .offset(x: min(max(geometry.size.width * fraction - 24, 0), geometry.size.width - 140))
+                    Text("-" + clock(max(player.duration - player.elapsed, 0)))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .frame(height: 28)
             .font(.system(size: 22).monospacedDigit())
             .foregroundStyle(.secondary)
         }
+    }
+
+    /// « Infos » à gauche, lecture/pause au centre, le choix de l'affichage à droite.
+    private var bottom: some View {
+        ZStack {
+            HStack {
+                Button { info = true } label: {
+                    Text("Infos").font(.system(size: 26, weight: .semibold)).padding(.horizontal, 30).frame(height: 67)
+                }
+                .buttonStyle(RoundStyle(shape: .capsule))
+                    .focused($focus, equals: .control("info"))
+                Spacer()
+                // Comme Musique : une capsule sombre, le choix en cours en rond blanc.
+                HStack(spacing: 6) {
+                    segment("quote.bubble", .lyrics, "Paroles")
+                    segment("list.bullet", .covers, "Pochettes")
+                    segment("opticaldisc", .turntable, "Platine")
+                }
+                .padding(6)
+                .background(Capsule().fill(.white.opacity(0.12)))
+                .focusSection()
+            }
+            round(player.isPlaying ? "pause.fill" : "play.fill", "toggle") { player.toggle() }
+        }
+    }
+
+    private func segment(_ symbol: String, _ value: Mode, _ label: String) -> some View {
+        let on = mode.wrappedValue == value
+        return Button { mode.wrappedValue = value } label: {
+            Image(systemName: symbol).font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(on ? Color.black : Color.white)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(on ? Color.white : Color.clear))
+        }
+        .buttonStyle(RoundStyle(resting: false))
+        .focused($focus, equals: .control(label))
+        .accessibilityLabel(label)
     }
 
     private func backdrop(_ track: Track?) -> some View {
@@ -217,6 +249,39 @@ struct TVNowPlaying: View {
     }
 }
 
+/// Les boutons de Musique : un rond (ou une capsule) translucide, l'icône blanche ; au focus, blanc
+/// plein et l'icône noire. Sans la teinte de l'app, ni le plateau de tvOS.
+private struct RoundStyle: ButtonStyle {
+    enum Shape { case circle, capsule }
+    var shape = Shape.circle
+    /// Le rond translucide au repos ; sans lui, rien qu'au focus (les choix d'un sélecteur).
+    var resting = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        Body(label: configuration.label, pressed: configuration.isPressed, shape: shape, resting: resting)
+    }
+
+    private struct Body<Label: View>: View {
+        let label: Label
+        let pressed: Bool
+        let shape: Shape
+        let resting: Bool
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .background {
+                    let fill = focused ? Color.white : resting ? .white.opacity(0.18) : .clear
+                    if shape == .circle { Circle().fill(fill) } else { Capsule().fill(fill) }
+                }
+                .scaleEffect(pressed ? 0.95 : focused ? 1.1 : 1)
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 16, y: 8)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
 /// Une case du carrousel : son visuel, qui grandit au focus, et sa légende dessous.
 private struct CarouselCard<Art: View, Caption: View>: View {
     let side: CGFloat
@@ -225,7 +290,7 @@ private struct CarouselCard<Art: View, Caption: View>: View {
     @Environment(\.isFocused) private var focused
 
     var body: some View {
-        VStack(spacing: 26) {
+        VStack(spacing: 22) {
             art
                 .frame(width: side, height: side)
                 .shadow(color: .black.opacity(focused ? 0.55 : 0.3), radius: focused ? 30 : 14, y: focused ? 20 : 8)
@@ -233,6 +298,62 @@ private struct CarouselCard<Art: View, Caption: View>: View {
             caption.frame(width: side)
         }
         .animation(.easeOut(duration: 0.18), value: focused)
+    }
+}
+
+/// Les infos du morceau, comme le bouton « Infos » de Musique.
+private struct TrackInfo: View {
+    let track: Track
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 70) {
+            Cover(path: track.cover, size: 500, radius: 14)
+            VStack(alignment: .leading, spacing: 18) {
+                Text(track.title).font(.display(46, relativeTo: .title)).lineLimit(3)
+                Text(track.artist).font(.title3).foregroundStyle(.secondary)
+                Text(track.album).font(.title3).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    if let duration = track.duration { Text(clock(duration)) }
+                    if let format = track.format { Text(format) }
+                }
+                .font(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 900, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.ultraThinMaterial)
+    }
+}
+
+/// Le cœur d'À l'écoute : la playlist « Coups de cœur » de DroppedNeedle, créée au premier cœur.
+@Observable
+private final class Hearts {
+    private static let name = "Coups de cœur"
+    private var playlist: String?
+    /// L'identifiant du morceau, et celui de sa ligne dans la playlist (pour l'en retirer).
+    private var entries: [String: String] = [:]
+
+    func contains(_ track: Track) -> Bool { entries[track.id] != nil }
+
+    func load(_ client: DroppedNeedle) async {
+        guard let found = try? await client.playlists().playlists.first(where: { $0.name == Self.name && $0.isOwner != false }),
+              let detail = try? await client.playlist(found.id) else { return }
+        playlist = found.id
+        entries = Dictionary(detail.tracks.compactMap { entry in entry.trackSourceId.map { ($0, entry.id) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func toggle(_ track: Track, _ client: DroppedNeedle) async {
+        if let entry = entries[track.id], let playlist {
+            entries[track.id] = nil
+            try? await client.removeTrack(entry, from: playlist)
+            return
+        }
+        if playlist == nil { playlist = try? await client.createPlaylist(Self.name).id }
+        guard let playlist else { return }
+        entries[track.id] = ""
+        try? await client.add([track], to: playlist)
+        // L'identifiant de la ligne, pour pouvoir la retirer.
+        await load(client)
     }
 }
 
