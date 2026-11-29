@@ -85,8 +85,8 @@ struct TVNowPlaying: View {
             // Sous le carrousel, tout s'efface au repos, sans que rien ne bouge.
             VStack(spacing: 0) {
                 buttons.frame(height: 70)
-                progress.padding(.top, 29)
-                bottom.frame(height: 67).padding(.top, 27)
+                progress.padding(.top, 46)
+                bottom.frame(height: 80).padding(.top, 14)
             }
             .padding(.horizontal, Self.margin)
             .opacity(idle ? 0 : 1)
@@ -222,7 +222,14 @@ struct TVNowPlaying: View {
                 .background(Capsule().fill(.white.opacity(0.12)))
                 .focusSection()
             }
-            round(player.isPlaying ? "pause.fill" : "play.fill", "toggle") { player.toggle() }
+            // Plus grand que les autres ronds : c'est le geste principal.
+            Button { player.toggle() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 88, height: 88)
+            }
+            .buttonStyle(RoundStyle())
+            .focused($focus, equals: .control("toggle"))
         }
     }
 
