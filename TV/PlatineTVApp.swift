@@ -35,7 +35,10 @@ private struct TVRoot: View {
                     Tab(value: TVTab.search, role: .search) { SearchView().debugFold() }
                     Tab("Accueil", systemImage: "house", value: .home) { home.debugFold() }
                     Tab("Découvrir", systemImage: "sparkles", value: .discover) { HomeView(page: .discover).debugFold() }
-                    Tab("À l'écoute", systemImage: "opticaldisc", value: .nowPlaying) { TVNowPlaying().debugFold() }
+                    // Seulement quand un disque tourne : rien à montrer sinon.
+                    if player.current != nil {
+                        Tab("À l'écoute", systemImage: "opticaldisc", value: .nowPlaying) { TVNowPlaying().debugFold() }
+                    }
                     // Sans Morceaux : la barre tient sans défiler (les plages sont dans les albums et la recherche).
                     TabSection("Discothèque") {
                         Tab("Artistes", systemImage: "music.microphone", value: TVTab.artists) { stacked { ArtistsView() } }
@@ -54,6 +57,8 @@ private struct TVRoot: View {
                 .environment(\.client, client)
                 // Un disque posé, d'où qu'il vienne : la platine en grand.
                 .onChange(of: player.queue.first?.id) { _, first in if first != nil { tab = .nowPlaying } }
+                // La pile vidée, l'onglet disparaît : retour à l'accueil.
+                .onChange(of: player.current == nil) { _, stopped in if stopped, tab == .nowPlaying { tab = .home } }
                 .task(id: client.token) {
                     player.connect(client)
                     await session.refreshUser()
