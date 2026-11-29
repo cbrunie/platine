@@ -223,15 +223,30 @@ struct TVNowPlaying: View {
         .focused($focus, equals: .control(id))
     }
 
-    /// La barre fine sur toute la largeur ; le temps écoulé sous la tête de lecture, le restant à droite.
+    /// La barre fine sur toute la largeur, comme Musique : un simple trait à la tête de lecture ; au
+    /// focus, elle s'épaissit et se remplit, ← → avancent ou reculent de 10 s. Le temps écoulé sous
+    /// la tête, le restant à droite. Le lecteur donne la position toutes les 0,5 s : une animation
+    /// linéaire de 0,5 s entre deux la fait glisser sans à-coups.
     private var progress: some View {
         let fraction = player.duration > 0 ? min(max(player.elapsed / player.duration, 0), 1) : 0
+        let focused = focus == .control("progress")
         return VStack(alignment: .leading, spacing: 10) {
             GeometryReader { geometry in
-                Capsule().fill(.white.opacity(0.25))
-                    .overlay(alignment: .leading) { Capsule().fill(.white.opacity(0.85)).frame(width: geometry.size.width * fraction) }
+                let x = geometry.size.width * fraction
+                Capsule().fill(.white.opacity(focused ? 0.3 : 0.2))
+                    .overlay(alignment: .leading) {
+                        if focused {
+                            Capsule().fill(.white).frame(width: max(x, 14))
+                        } else {
+                            Capsule().fill(.white.opacity(0.9)).frame(width: 3, height: 18).offset(x: x - 1.5)
+                        }
+                    }
             }
-            .frame(height: 8)
+            .frame(height: focused ? 14 : 8)
+            // La même place au focus : rien ne bouge en dessous.
+            .frame(height: 14)
+            // La barre seule : animés, les chiffres baveraient.
+            .animation(.linear(duration: 0.5), value: player.elapsed)
             GeometryReader { geometry in
                 ZStack(alignment: .topLeading) {
                     Text(clock(player.elapsed))
@@ -243,8 +258,19 @@ struct TVNowPlaying: View {
             }
             .frame(height: 28)
             .font(.system(size: 22).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(focused ? .primary : .secondary)
         }
+        .animation(.easeOut(duration: 0.2), value: focused)
+        .focusable()
+        .focused($focus, equals: .control("progress"))
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: player.seek(to: max(player.elapsed - 10, 0))
+            case .right: player.seek(to: min(player.elapsed + 10, player.duration))
+            default: break
+            }
+        }
+        .onTapGesture { player.toggle() }
     }
 
     /// « Infos » à gauche, lecture/pause au centre, le choix de l'affichage à droite.
