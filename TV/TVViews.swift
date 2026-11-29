@@ -55,7 +55,10 @@ struct TVNowPlaying: View {
             if !Task.isCancelled, player.isPlaying { idle = true }
         }
         .task(id: client.token) { await hearts.load(client) }
-        .fullScreenCover(isPresented: $info) { if let track = player.current { TrackInfo(track: track) } }
+        #if DEBUG
+        // `-platineInfo YES` : le panneau « Infos » ouvert, pour les captures.
+        .task { if UserDefaults.standard.bool(forKey: "platineInfo") { try? await Task.sleep(for: .seconds(8)); info = true } }
+        #endif
     }
 
     private func wake() {
@@ -77,6 +80,7 @@ struct TVNowPlaying: View {
         VStack(spacing: 0) {
             Text(track.album).font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
                 .frame(height: 36)
+                .opacity(info ? 0 : 1)
                 .padding(.top, 72)
             Group {
                 if lyrics {
@@ -86,9 +90,12 @@ struct TVNowPlaying: View {
                         LyricsView(track: track).frame(maxWidth: .infinity)
                     }
                     .padding(.horizontal, Self.margin)
-                } else if queue { carousel } else { cell(player.index, track) }
+                } else { carousel }
             }
-            .frame(height: 630)
+            // En haut du cadre : allumer ou éteindre la file ne fait pas bouger la pochette en cours.
+            .frame(height: 630, alignment: .top)
+            // Pendant « Infos », le focus reste dans le panneau.
+            .disabled(info)
             .padding(.top, 62)
             // Au repos, le bas effacé : le carrousel descend au milieu de l'écran.
             .offset(y: idle ? 70 : 0)
@@ -99,12 +106,23 @@ struct TVNowPlaying: View {
                 bottom.frame(height: 80).padding(.top, 14)
             }
             .padding(.horizontal, Self.margin)
-            .opacity(idle ? 0 : 1)
-            .disabled(idle)
+            .opacity(idle || info ? 0 : 1)
+            .disabled(idle || info)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+            // Comme Musique : « Infos » monte un panneau en bas, à la place des commandes ; Menu le referme.
+            if info {
+                // La zone sûre de tvOS ajoute déjà ses marges : mesuré sur Séjour pour tomber sur Musique.
+                TrackInfo(track: track) { route in info = false; pushed = route }
+                    .padding(.bottom, 84)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .onExitCommand { info = false }
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: info)
         .background { backdrop(track) }
         // Les passés à gauche : le focus part quand même du morceau en cours.
         .defaultFocus($focus, .track(player.index))
@@ -116,7 +134,8 @@ struct TVNowPlaying: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(Array(player.queue.enumerated()), id: \.offset) { index, track in
+                    // Sans la file, le seul morceau en cours, à la même place.
+                    ForEach(Array(player.queue.enumerated()).filter { queue || $0.offset == player.index }, id: \.offset) { index, track in
                         cell(index, track).id(index)
                     }
                 }
@@ -155,6 +174,8 @@ struct TVNowPlaying: View {
                 Text(current && idle ? "\(track.artist) — \(track.album)" : track.artist)
                     .font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
             }
+            // Pendant « Infos », comme Musique : les pochettes seules.
+            .opacity(info ? 0 : 1)
         }
     }
 
@@ -228,6 +249,7 @@ struct TVNowPlaying: View {
                 .buttonStyle(RoundStyle(shape: .capsule))
                     .focused($focus, equals: .control("info"))
                 Spacer()
+                HStack(spacing: 24) {
                 // Le nôtre, à part, juste avant ceux de Musique : la platine à la place de la pochette.
                 Button { turntable.toggle() } label: {
                     Image(systemName: "opticaldisc").font(.system(size: 26, weight: .semibold)).frame(width: 70, height: 70)
@@ -235,7 +257,6 @@ struct TVNowPlaying: View {
                 .buttonStyle(RoundStyle(selected: turntable))
                 .focused($focus, equals: .control("turntable"))
                 .accessibilityLabel("Platine")
-                .padding(.trailing, 20)
                 // Comme Musique : une capsule sombre, deux interrupteurs ; allumé, un rond blanc.
                 // L'un ou l'autre, ou aucun : les paroles cachent le carrousel.
                 HStack(spacing: 6) {
@@ -245,6 +266,7 @@ struct TVNowPlaying: View {
                 .padding(6)
                 .background(Capsule().fill(.white.opacity(0.12)))
                 .focusSection()
+                }
             }
             // Plus grand que les autres ronds : c'est le geste principal.
             Button { player.toggle() } label: {
@@ -302,9 +324,9 @@ private struct RoundStyle: ButtonStyle {
 
         var body: some View {
             label
-                .foregroundStyle(focused || selected ? Color.black : Color.white)
+                .foregroundStyle(focused ? Color.black : Color.white)
                 .background {
-                    let fill = focused || selected ? Color.white : resting ? .white.opacity(0.18) : .clear
+                    let fill = focused ? Color.white : selected ? .white.opacity(0.4) : resting ? .white.opacity(0.18) : .clear
                     if shape == .circle { Circle().fill(fill) } else { Capsule().fill(fill) }
                 }
                 .scaleEffect(pressed ? 0.95 : focused ? 1.1 : 1)
@@ -355,27 +377,45 @@ private struct CarouselCard<Art: View, Caption: View>: View {
     }
 }
 
-/// Les infos du morceau, comme le bouton « Infos » de Musique.
+/// Le panneau « Infos » de Musique, en bas de l'écran : la pochette, le titre, « artiste – album »,
+/// la durée, et à droite « Voir l'album » / « Voir l'artiste » (mesuré sur sa capture).
 private struct TrackInfo: View {
     let track: Track
+    let open: (Route) -> Void
+    @FocusState private var first: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: 70) {
-            Cover(path: track.cover, size: 500, radius: 14)
-            VStack(alignment: .leading, spacing: 18) {
-                Text(track.title).font(.display(46, relativeTo: .title)).lineLimit(3)
-                Text(track.artist).font(.title3).foregroundStyle(.secondary)
-                Text(track.album).font(.title3).foregroundStyle(.secondary)
-                HStack(spacing: 14) {
-                    if let duration = track.duration { Text(clock(duration)) }
-                    if let format = track.format { Text(format) }
+        HStack(spacing: 40) {
+            Cover(path: track.cover, size: 200, radius: 10)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(track.title).font(.system(size: 31, weight: .semibold)).oneLine()
+                Text("\(track.artist) – \(track.album)").font(.system(size: 27)).foregroundStyle(.secondary).oneLine()
+                if let duration = track.duration {
+                    Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
+                        .font(.system(size: 25)).padding(.top, 10)
                 }
-                .font(.callout).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: 900, alignment: .leading)
+            Spacer(minLength: 40)
+            VStack(spacing: 12) {
+                if let route = track.albumRoute { action("Voir l'album", "music.note.square.stack") { open(route) }.focused($first) }
+                if let route = track.artistRoute { action("Voir l'artiste", "music.microphone") { open(route) } }
+            }
+            .focusSection()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThinMaterial)
+        .padding(22)
+        .padding(.trailing, 24)
+        .frame(height: 246)
+        .background(RoundedRectangle(cornerRadius: 40).fill(Color(red: 0.11, green: 0.12, blue: 0.15).opacity(0.94)))
+        .onAppear { first = true }
+    }
+
+    private func action(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 16) { Image(systemName: symbol); Text(title) }
+                .font(.system(size: 27, weight: .medium))
+                .frame(width: 360, height: 72)
+        }
+        .buttonStyle(RoundStyle(shape: .capsule))
     }
 }
 
