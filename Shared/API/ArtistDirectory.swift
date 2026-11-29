@@ -14,7 +14,10 @@ final class ArtistDirectory {
     /// l'artiste principal (« Linkin Park feat. Jonathan Davis » mène à Linkin Park).
     func ref(id: String? = nil, named name: String) -> ArtistRef? {
         if let id { return ArtistRef(id: id, name: Self.main(of: name)) }
-        return refs[Self.key(name)] ?? refs[Self.key(Self.main(of: name))]
+        // Puis le premier d'un duo (« Solal & Mozart l'opéra Rock ») : « Simon & Garfunkel » a déjà
+        // été trouvé entier au premier essai.
+        let first = name.components(separatedBy: " & ").first ?? name
+        return refs[Self.key(name)] ?? refs[Self.key(Self.main(of: name))] ?? refs[Self.key(first)]
     }
 
     /// Les artistes de la discothèque. Ceux qu'elle n'a pas pu relier à MusicBrainz sont cherchés

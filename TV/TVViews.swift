@@ -134,9 +134,14 @@ struct TVNowPlaying: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    // Sans la file, le seul morceau en cours, à la même place.
-                    ForEach(Array(player.queue.enumerated()).filter { queue || $0.offset == player.index }, id: \.offset) { index, track in
+                    ForEach(Array(player.queue.enumerated()), id: \.offset) { index, track in
+                        // Sans la file, les autres s'effacent sur place : la pochette en cours ne bouge
+                        // pas, et la position dans la file reste.
+                        let hidden = !queue && index != player.index
                         cell(index, track).id(index)
+                            .opacity(hidden ? 0 : 1)
+                            .scaleEffect(hidden ? 0.92 : 1)
+                            .disabled(hidden)
                     }
                 }
                 .padding(.horizontal, (1920 - Self.side) / 2)
@@ -185,9 +190,12 @@ struct TVNowPlaying: View {
     private var buttons: some View {
         HStack(spacing: 24) {
             Spacer()
-            round("shuffle", "shuffle") { player.shuffleUpcoming() }
-            round(player.repeatMode == .one ? "repeat.1" : "repeat", "repeat") {
-                player.repeatMode = switch player.repeatMode { case .off: .all; case .all: .one; case .one: .off }
+            // Aléatoire et répétition ne servent qu'avec la file à l'écran.
+            if queue, !lyrics {
+                round("shuffle", "shuffle") { player.shuffleUpcoming() }
+                round(player.repeatMode == .one ? "repeat.1" : "repeat", "repeat") {
+                    player.repeatMode = switch player.repeatMode { case .off: .all; case .all: .one; case .one: .off }
+                }
             }
             if let track = player.current {
                 round(hearts.contains(track) ? "heart.fill" : "heart", "heart") {
@@ -252,7 +260,8 @@ struct TVNowPlaying: View {
                 HStack(spacing: 24) {
                 // Le nôtre, à part, juste avant ceux de Musique : la platine à la place de la pochette.
                 Button { turntable.toggle() } label: {
-                    Image(systemName: "opticaldisc").font(.system(size: 26, weight: .semibold)).frame(width: 70, height: 70)
+                    // La hauteur de la capsule à côté, l'icône à la taille des siennes.
+                    Image(systemName: "opticaldisc").font(.system(size: 22, weight: .semibold)).frame(width: 68, height: 68)
                 }
                 .buttonStyle(RoundStyle(selected: turntable))
                 .focused($focus, equals: .control("turntable"))
@@ -260,8 +269,10 @@ struct TVNowPlaying: View {
                 // Comme Musique : une capsule sombre, deux interrupteurs ; allumé, un rond blanc.
                 // L'un ou l'autre, ou aucun : les paroles cachent le carrousel.
                 HStack(spacing: 6) {
-                    segment("quote.bubble", on: lyrics, "Paroles") { lyrics.toggle(); if lyrics { queue = false } }
-                    segment("list.bullet", on: queue && !lyrics, "File d'attente") { queue = !(queue && !lyrics); if queue { lyrics = false } }
+                    segment("quote.bubble", on: lyrics, "Paroles") { withAnimation(.smooth(duration: 0.6)) { lyrics.toggle(); if lyrics { queue = false } } }
+                    segment("list.bullet", on: queue && !lyrics, "File d'attente") {
+                        withAnimation(.smooth(duration: 0.6)) { queue = !(queue && !lyrics); if queue { lyrics = false } }
+                    }
                 }
                 .padding(6)
                 .background(Capsule().fill(.white.opacity(0.12)))

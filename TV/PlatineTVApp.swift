@@ -71,6 +71,8 @@ private struct TVRoot: View {
                     player.connect(client)
                     await session.refreshUser()
                     unseen = (try? await client.unseenReleases().count) ?? 0
+                    // Comme l'iPhone : sans l'annuaire, « Voir l'artiste » ne mène nulle part.
+                    await ArtistDirectory.shared.load(client)
                 }
             } else {
                 TVLoginView()
