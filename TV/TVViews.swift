@@ -23,6 +23,8 @@ struct TVNowPlaying: View {
     @State private var pushed: Route?
     @State private var hearts = Hearts()
     @FocusState private var focus: Focus?
+    /// La pochette en cours glisse du carrousel à côté des paroles, et retour.
+    @Namespace private var art
 
     private enum Focus: Hashable { case track(Int), control(String) }
     private static let idleAfter: Duration = .seconds(6)
@@ -88,9 +90,10 @@ struct TVNowPlaying: View {
                     HStack(alignment: .top, spacing: 90) {
                         cell(player.index, track)
                         LyricsView(track: track).frame(maxWidth: .infinity)
+                            .transition(.opacity)
                     }
                     .padding(.horizontal, Self.margin)
-                } else { carousel }
+                } else { carousel.transition(.opacity) }
             }
             // En haut du cadre : allumer ou éteindre la file ne fait pas bouger la pochette en cours.
             .frame(height: 630, alignment: .top)
@@ -164,6 +167,7 @@ struct TVNowPlaying: View {
         }
         .buttonStyle(.bubble)
         .focused($focus, equals: .track(index))
+        .matchedGeometryEffect(id: index == player.index ? "current" : "track\(index)", in: art)
     }
 
     private func card(_ track: Track, current: Bool) -> some View {
