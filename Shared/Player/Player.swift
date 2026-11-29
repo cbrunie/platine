@@ -46,6 +46,13 @@ final class Player {
 
     /// Le morceau en cours, et derrière lui le suivant déjà préparé : il démarre sans blanc.
     @ObservationIgnored private let player = AVQueuePlayer()
+
+    /// La position exacte, à lire à chaque image (la barre de l'Apple TV) : `elapsed` ne bouge que
+    /// toutes les 0,5 s.
+    var livePosition: Double {
+        let time = player.currentTime().seconds
+        return time.isFinite ? time : elapsed
+    }
     @ObservationIgnored private var preloaded: (id: String, item: AVPlayerItem)?
     /// Le flux du morceau en cours : en panne, la file le retire aussitôt, on le reconnaît par là.
     @ObservationIgnored private var streaming: ObjectIdentifier?

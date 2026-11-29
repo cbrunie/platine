@@ -229,44 +229,41 @@ struct TVNowPlaying: View {
         .focused($focus, equals: .control(id))
     }
 
-    /// La barre fine sur toute la largeur, comme Musique : un simple trait à la tête de lecture ; au
-    /// focus, elle s'épaissit et se remplit, ← → avancent ou reculent de 10 s. Le temps écoulé sous
-    /// la tête, le restant à droite. Le lecteur donne la position toutes les 0,5 s : une animation
-    /// linéaire de 0,5 s entre deux la fait glisser sans à-coups.
+    /// La barre fine sur toute la largeur, comme Musique : un trait à la tête de lecture ; au focus, la
+    /// barre s'épaissit et le passé s'éclaircit jusqu'au trait, ← → avancent ou reculent de 10 s. Le
+    /// temps écoulé sous le trait, le restant à droite. Tout est relu à chaque image : le trait et son
+    /// chiffre glissent ensemble, sans à-coups.
     private var progress: some View {
-        let fraction = player.duration > 0 ? min(max(player.elapsed / player.duration, 0), 1) : 0
         let focused = focus == .control("progress")
-        return VStack(alignment: .leading, spacing: 10) {
+        return TimelineView(.animation(paused: !player.isPlaying)) { _ in
+            let position = player.isPlaying ? player.livePosition : player.elapsed
+            let fraction = player.duration > 0 ? min(max(position / player.duration, 0), 1) : 0
             GeometryReader { geometry in
-                let x = geometry.size.width * fraction
+                let width = geometry.size.width
+                let x = width * fraction
+                let height: CGFloat = focused ? 14 : 8
+                // Le passé collé au trait, sans arrondi : seule la barre entière est arrondie.
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(focused ? 0.3 : 0.2))
-                    // Au focus, le passé s'éclaircit, moins blanc que le trait, qui reste.
-                    if focused { Capsule().fill(.white.opacity(0.5)).frame(width: max(x, 8)) }
-                    Capsule().fill(.white).frame(width: 3, height: 18)
-                        .position(x: x, y: geometry.size.height / 2)
+                    Rectangle().fill(.white.opacity(focused ? 0.3 : 0.2))
+                    if focused { Rectangle().fill(.white.opacity(0.5)).frame(width: x) }
                 }
-            }
-            .frame(height: focused ? 14 : 8)
-            // La même place au focus : rien ne bouge en dessous.
-            .frame(height: 14)
-            // La barre seule : animés, les chiffres baveraient.
-            .animation(.linear(duration: 0.5), value: player.elapsed)
-            GeometryReader { geometry in
-                ZStack(alignment: .topLeading) {
-                    Text(clock(player.elapsed))
-                        .fixedSize()
-                        // Le chiffre glisse avec le trait ; seul son déplacement est animé, pas son texte.
-                        .animation(.linear(duration: 0.5)) {
-                            $0.offset(x: min(max(geometry.size.width * fraction - 24, 0), geometry.size.width - 140))
-                        }
-                    Text("-" + clock(max(player.duration - player.elapsed, 0)))
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(height: height)
+                .clipShape(Capsule())
+                .frame(height: 14)
+                .overlay(alignment: .topLeading) {
+                    Rectangle().fill(.white).frame(width: 3, height: 18).offset(x: x - 1.5, y: -2)
                 }
+                .overlay(alignment: .topLeading) {
+                    Text(clock(position)).fixedSize()
+                        .offset(x: min(max(x - 24, 0), width - 140), y: 24)
+                }
+                .overlay(alignment: .topTrailing) {
+                    Text("-" + clock(max(player.duration - position, 0))).offset(y: 24)
+                }
+                .font(.system(size: 22).monospacedDigit())
+                .foregroundStyle(focused ? .primary : .secondary)
             }
-            .frame(height: 28)
-            .font(.system(size: 22).monospacedDigit())
-            .foregroundStyle(focused ? .primary : .secondary)
+            .frame(height: 52)
         }
         .animation(.easeOut(duration: 0.2), value: focused)
         .focusable()
