@@ -142,13 +142,19 @@ struct TVNowPlaying: View {
                             .opacity(hidden ? 0 : 1)
                             .scaleEffect(hidden ? 0.92 : 1)
                             .disabled(hidden)
+                            // Ici, pas dans le bouton : `@AppStorage` ne suit pas `withAnimation`.
+                            .animation(.easeInOut(duration: 0.6), value: queue)
                     }
                 }
                 .padding(.horizontal, (1920 - Self.side) / 2)
             }
             .scrollClipDisabled()
             .scrollIndicators(.never)
-            .onAppear { proxy.scrollTo(player.index, anchor: .center) }
+            .onAppear {
+                proxy.scrollTo(player.index, anchor: .center)
+                // La barre de lecture prendrait le focus : il part de la pochette en cours, comme Musique.
+                focus = .track(player.index)
+            }
             .onChange(of: player.index) { _, index in withAnimation { proxy.scrollTo(index, anchor: .center) } }
         }
     }
@@ -233,14 +239,13 @@ struct TVNowPlaying: View {
         return VStack(alignment: .leading, spacing: 10) {
             GeometryReader { geometry in
                 let x = geometry.size.width * fraction
-                Capsule().fill(.white.opacity(focused ? 0.3 : 0.2))
-                    .overlay(alignment: .leading) {
-                        if focused {
-                            Capsule().fill(.white).frame(width: max(x, 14))
-                        } else {
-                            Capsule().fill(.white.opacity(0.9)).frame(width: 3, height: 18).offset(x: x - 1.5)
-                        }
-                    }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(focused ? 0.3 : 0.2))
+                    // Au focus, le passé s'éclaircit, moins blanc que le trait, qui reste.
+                    if focused { Capsule().fill(.white.opacity(0.5)).frame(width: max(x, 8)) }
+                    Capsule().fill(.white).frame(width: 3, height: 18)
+                        .position(x: x, y: geometry.size.height / 2)
+                }
             }
             .frame(height: focused ? 14 : 8)
             // La même place au focus : rien ne bouge en dessous.
@@ -251,7 +256,10 @@ struct TVNowPlaying: View {
                 ZStack(alignment: .topLeading) {
                     Text(clock(player.elapsed))
                         .fixedSize()
-                        .offset(x: min(max(geometry.size.width * fraction - 24, 0), geometry.size.width - 140))
+                        // Le chiffre glisse avec le trait ; seul son déplacement est animé, pas son texte.
+                        .animation(.linear(duration: 0.5)) {
+                            $0.offset(x: min(max(geometry.size.width * fraction - 24, 0), geometry.size.width - 140))
+                        }
                     Text("-" + clock(max(player.duration - player.elapsed, 0)))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
