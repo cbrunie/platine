@@ -12,6 +12,10 @@ struct TVNowPlaying: View {
     @Environment(\.client) private var client
     @AppStorage("turntable") private var turntable = false
     @State private var lyrics = false
+    /// Le carrousel de la file ; sans lui, le seul morceau en cours.
+    @AppStorage("tvQueue") private var queue = true
+    /// Le dernier bouton du lecteur au focus : au repos, il s'efface et perd le focus ; on le lui rend au réveil.
+    @State private var lastControl: Focus?
     @State private var idle = false
     @State private var touched = Date.now
     @State private var settling = Date.distantPast
@@ -21,17 +25,9 @@ struct TVNowPlaying: View {
     @FocusState private var focus: Focus?
 
     private enum Focus: Hashable { case track(Int), control(String) }
-    private enum Mode: Hashable { case lyrics, covers, turntable }
     private static let idleAfter: Duration = .seconds(6)
     private static let side: CGFloat = 520
     private static let margin: CGFloat = 80
-
-    private var mode: Binding<Mode> {
-        Binding(get: { lyrics ? .lyrics : turntable ? .turntable : .covers }) { new in
-            lyrics = new == .lyrics
-            if new != .lyrics { turntable = new == .turntable }
-        }
-    }
 
     var body: some View {
         NavigationStack {
@@ -40,8 +36,15 @@ struct TVNowPlaying: View {
             }
             .navigationDestination(item: $pushed) { $0.page }
         }
-        .onChange(of: focus) { if Date.now > settling { wake() } }
-        .onChange(of: idle) { settling = .now.addingTimeInterval(1.5) }
+        .onChange(of: focus) { _, new in
+            if case .control = new { lastControl = new }
+            if Date.now > settling { wake() }
+        }
+        .onChange(of: idle) { _, idle in
+            settling = .now.addingTimeInterval(1.5)
+            // Au réveil, le focus revient au bouton qu'on avait, pas à la pochette.
+            if !idle, let lastControl { focus = lastControl }
+        }
         .onMoveCommand { _ in wake() }
         .task(id: touched) {
             try? await Task.sleep(for: Self.idleAfter)
@@ -76,7 +79,14 @@ struct TVNowPlaying: View {
                 .frame(height: 36)
                 .padding(.top, 72)
             Group {
-                if lyrics { LyricsView(track: track).frame(maxWidth: 1100) } else { carousel }
+                if lyrics {
+                    // Comme Musique : la pochette à gauche, les paroles à droite.
+                    HStack(alignment: .top, spacing: 90) {
+                        cell(player.index, track)
+                        LyricsView(track: track).frame(maxWidth: .infinity)
+                    }
+                    .padding(.horizontal, Self.margin)
+                } else if queue { carousel } else { cell(player.index, track) }
             }
             .frame(height: 630)
             .padding(.top, 62)
@@ -96,29 +106,35 @@ struct TVNowPlaying: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .background { backdrop(track) }
+        // Les passés à gauche : le focus part quand même du morceau en cours.
+        .defaultFocus($focus, .track(player.index))
         .animation(.easeInOut(duration: 0.5), value: idle)
     }
 
-    /// Le morceau en cours au centre, les suivants à droite, à la même taille ; à gauche, rien.
+    /// Le morceau en cours au centre, les passés à gauche, les suivants à droite, à la même taille.
     private var carousel: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 40) {
-                    ForEach(Array(player.queue.enumerated()).dropFirst(player.index), id: \.offset) { index, track in
-                        Button { index == player.index ? player.toggle() : player.jump(to: index) } label: {
-                            card(track, current: index == player.index)
-                        }
-                        .buttonStyle(.bubble)
-                        .focused($focus, equals: .track(index))
-                        .id(index)
+                    ForEach(Array(player.queue.enumerated()), id: \.offset) { index, track in
+                        cell(index, track).id(index)
                     }
                 }
                 .padding(.horizontal, (1920 - Self.side) / 2)
             }
             .scrollClipDisabled()
             .scrollIndicators(.never)
+            .onAppear { proxy.scrollTo(player.index, anchor: .center) }
             .onChange(of: player.index) { _, index in withAnimation { proxy.scrollTo(index, anchor: .center) } }
         }
+    }
+
+    private func cell(_ index: Int, _ track: Track) -> some View {
+        Button { index == player.index ? player.toggle() : player.jump(to: index) } label: {
+            card(track, current: index == player.index)
+        }
+        .buttonStyle(.bubble)
+        .focused($focus, equals: .track(index))
     }
 
     private func card(_ track: Track, current: Bool) -> some View {
@@ -212,11 +228,19 @@ struct TVNowPlaying: View {
                 .buttonStyle(RoundStyle(shape: .capsule))
                     .focused($focus, equals: .control("info"))
                 Spacer()
-                // Comme Musique : une capsule sombre, le choix en cours en rond blanc.
+                // Le nôtre, à part, juste avant ceux de Musique : la platine à la place de la pochette.
+                Button { turntable.toggle() } label: {
+                    Image(systemName: "opticaldisc").font(.system(size: 26, weight: .semibold)).frame(width: 70, height: 70)
+                }
+                .buttonStyle(RoundStyle(selected: turntable))
+                .focused($focus, equals: .control("turntable"))
+                .accessibilityLabel("Platine")
+                .padding(.trailing, 20)
+                // Comme Musique : une capsule sombre, deux interrupteurs ; allumé, un rond blanc.
+                // L'un ou l'autre, ou aucun : les paroles cachent le carrousel.
                 HStack(spacing: 6) {
-                    segment("quote.bubble", .lyrics, "Paroles")
-                    segment("list.bullet", .covers, "Pochettes")
-                    segment("opticaldisc", .turntable, "Platine")
+                    segment("quote.bubble", on: lyrics, "Paroles") { lyrics.toggle(); if lyrics { queue = false } }
+                    segment("list.bullet", on: queue && !lyrics, "File d'attente") { queue = !(queue && !lyrics); if queue { lyrics = false } }
                 }
                 .padding(6)
                 .background(Capsule().fill(.white.opacity(0.12)))
@@ -233,15 +257,11 @@ struct TVNowPlaying: View {
         }
     }
 
-    private func segment(_ symbol: String, _ value: Mode, _ label: String) -> some View {
-        let on = mode.wrappedValue == value
-        return Button { mode.wrappedValue = value } label: {
-            Image(systemName: symbol).font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(on ? Color.black : Color.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(on ? Color.white : Color.clear))
+    private func segment(_ symbol: String, on: Bool, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).frame(width: 56, height: 56)
         }
-        .buttonStyle(RoundStyle(resting: false))
+        .buttonStyle(RoundStyle(resting: false, selected: on))
         .focused($focus, equals: .control(label))
         .accessibilityLabel(label)
     }
@@ -265,9 +285,11 @@ private struct RoundStyle: ButtonStyle {
     var shape = Shape.circle
     /// Le rond translucide au repos ; sans lui, rien qu'au focus (les choix d'un sélecteur).
     var resting = true
+    /// Allumé (un interrupteur) : blanc plein même sans le focus.
+    var selected = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Body(label: configuration.label, pressed: configuration.isPressed, shape: shape, resting: resting)
+        Body(label: configuration.label, pressed: configuration.isPressed, shape: shape, resting: resting, selected: selected)
     }
 
     private struct Body<Label: View>: View {
@@ -275,13 +297,14 @@ private struct RoundStyle: ButtonStyle {
         let pressed: Bool
         let shape: Shape
         let resting: Bool
+        let selected: Bool
         @Environment(\.isFocused) private var focused
 
         var body: some View {
             label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused || selected ? Color.black : Color.white)
                 .background {
-                    let fill = focused ? Color.white : resting ? .white.opacity(0.18) : .clear
+                    let fill = focused || selected ? Color.white : resting ? .white.opacity(0.18) : .clear
                     if shape == .circle { Circle().fill(fill) } else { Capsule().fill(fill) }
                 }
                 .scaleEffect(pressed ? 0.95 : focused ? 1.1 : 1)
