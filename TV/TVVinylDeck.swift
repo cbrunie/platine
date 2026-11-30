@@ -21,6 +21,9 @@ struct VinylDeck: View {
     /// Sans légendes (pendant « Infos »).
     let quiet: Bool
     let idle: Bool
+    /// On arrive du carrousel par le bouton de mode : la pochette glisse jusqu'à la platine. Sinon
+    /// (on ouvre la page), la platine est déjà en place, sans mise en scène.
+    var entrance = true
 
     /// La pochette du morceau en cours, posée sur la platine à l'arrivée puis descendue.
     @State private var sleeved = true
@@ -70,6 +73,11 @@ struct VinylDeck: View {
         // Des pochettes au vinyle : la pochette glisse du centre à la platine, puis descend et
         // découvre le disque. Au retour, l'inverse : elle remonte sur le disque, puis revient au centre.
         .onAppear {
+            guard entrance else {
+                docked = true
+                sleeved = false
+                return
+            }
             withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { docked = true }
             withAnimation(.easeInOut(duration: 0.4).delay(0.3)) { sleeved = false }
         }
@@ -120,13 +128,14 @@ struct VinylDeck: View {
 
     // MARK: Étagère
 
-    /// Les autres morceaux, dans l'ordre de la file : les passés puis les suivants.
-    private func rank(_ index: Int) -> Int { index < current ? index : index - 1 }
+    /// L'étagère ne tient que les morceaux à venir : la platine est à gauche du premier, on y
+    /// revient d'un trait sans repasser par ce qui a déjà été joué.
+    private func rank(_ index: Int) -> Int { index - current - 1 }
 
     /// Seulement ce qui peut se voir : une douzaine de pochettes autour de ce qu'on regarde.
     private var shown: [Int] {
-        let center = looking.map(rank) ?? current + 6
-        return queue.indices.filter { $0 != current && abs(rank($0) - center) <= 12 }
+        let center = looking.map(rank) ?? 6
+        return queue.indices.filter { $0 > current && abs(rank($0) - center) <= 12 }
     }
 
     private struct Pose {
@@ -150,8 +159,7 @@ struct VinylDeck: View {
         }
         guard let looking else {
             // Rien de regardé : les suivants rangés, les passés glissés derrière le premier.
-            let ahead = index - current - 1
-            if ahead < 0 { return shelved(near: 1010, angle: 62, z: 0, dim: 0.5, opacity: 0) }
+            let ahead = rank(index)
             return shelved(near: 1010 + CGFloat(ahead) * 46, angle: 62, z: 100 - Double(ahead), dim: 0.08 + 0.05 * Double(ahead))
         }
         let step = rank(index) - rank(looking)
@@ -160,7 +168,7 @@ struct VinylDeck: View {
             // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
             return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 100 + Double(n),
-                           dim: 0.3 + 0.12 * Double(n - 1) + (index < current ? 0.15 : 0), opacity: n <= 3 ? 1 : 0)
+                           dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
         return shelved(near: near, angle: 68, z: 100 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))

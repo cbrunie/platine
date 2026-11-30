@@ -27,6 +27,10 @@ struct TVNowPlaying: View {
     @State private var lifting = false
     /// Puis la pochette remonte sur la platine, avant de revenir au carrousel.
     @State private var closing = false
+    /// Le mode platine vient d'être allumé par son bouton : l'étagère fait son entrée.
+    @State private var vinylEntrance = false
+    /// On vient de revenir à la platine en feuilletant vite : un appui de trop à gauche n'ouvre pas la barre latérale.
+    @State private var swallowsLeft = false
     /// Sur l'étagère du mode platine : le disque qu'on regarde ; nil : la platine.
     @State private var browsing: Int?
     @FocusState private var focus: Focus?
@@ -74,7 +78,10 @@ struct TVNowPlaying: View {
     /// là où le carrousel la reprend. Sans l'étagère à l'écran (paroles, file éteinte), on bascule tout de suite.
     private func toggleVinyl() {
         guard turntable, shelving, !lifting else {
-            if !lifting { turntable.toggle() }
+            if !lifting {
+                vinylEntrance = !turntable
+                turntable.toggle()
+            }
             return
         }
         lifting = true
@@ -92,20 +99,23 @@ struct TVNowPlaying: View {
     /// L'étagère du mode platine remplace le carrousel (la file affichée, sans les paroles).
     private var shelving: Bool { turntable && queue && !lyrics }
 
-    /// Gauche / droite sur l'étagère : de la platine au premier disque suivant ; puis de disque en
-    /// disque ; vers la gauche, on remonte les morceaux passés, et du premier on revient à la platine.
+    /// Gauche / droite sur l'étagère, qui ne tient que les morceaux à venir : de la platine au
+    /// premier disque, puis de disque en disque ; à gauche du premier, on revient à la platine.
     private func browse(_ direction: Int) {
         wake()
-        let order = player.queue.indices.filter { $0 != player.index }
-        guard !order.isEmpty else { return }
+        let first = player.index + 1
+        guard first < player.queue.count else { return }
         if direction > 0 {
-            if let browsing, let at = order.firstIndex(of: browsing) {
-                if at + 1 < order.count { self.browsing = order[at + 1] }
-            } else {
-                browsing = order.first { $0 > player.index } ?? order.last
+            browsing = min((browsing ?? player.index) + 1, player.queue.count - 1)
+        } else if let browsing {
+            self.browsing = browsing > first ? browsing - 1 : nil
+            if self.browsing == nil {
+                swallowsLeft = true
+                Task {
+                    try? await Task.sleep(for: .seconds(0.6))
+                    swallowsLeft = false
+                }
             }
-        } else if let browsing, let at = order.firstIndex(of: browsing) {
-            self.browsing = at > 0 ? order[at - 1] : nil
         }
     }
 
@@ -191,7 +201,7 @@ struct TVNowPlaying: View {
     private var deck: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: 2)
-                .focusable(browsing != nil)
+                .focusable(browsing != nil || swallowsLeft)
                 .focused($focus, equals: .control("deckLeft"))
             Button {
                 wake()
@@ -203,7 +213,8 @@ struct TVNowPlaying: View {
                 }
             } label: {
                 VinylDeck(queue: player.queue, current: player.index, browsing: browsing, active: deckFocused,
-                          playing: player.isPlaying && !lifting, closing: closing, quiet: info, idle: idle)
+                          playing: player.isPlaying && !lifting, closing: closing, quiet: info, idle: idle,
+                          entrance: vinylEntrance)
             }
             .buttonStyle(BareStyle())
             .focused($focus, equals: .control("deck"))
@@ -211,6 +222,7 @@ struct TVNowPlaying: View {
         }
         // Le focus vient à l'étagère en arrivant, sauf s'il est sur un bouton (celui qui a changé de mode).
         .onAppear { if !onControl { focus = .control("deck") } }
+        .onDisappear { vinylEntrance = false }
         .onChange(of: focus) { _, new in
             if new == .control("deckLeft") {
                 browse(-1)
