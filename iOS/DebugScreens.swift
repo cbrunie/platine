@@ -79,7 +79,7 @@ enum DebugScreen {
                         ?? "3ed35bcb-96e2-5765-ad6f-3b13cf53114f|Origin of Symmetry|Muse").split(separator: "|").map(String.init)
                     AlbumView(album: LocalAlbum(musicbrainzId: pick[0], name: pick[1],
                                                 artistName: pick[2], artistMbid: nil, year: nil, trackCount: 11,
-                                                primaryFormat: "flac", coverUrl: DroppedNeedle.cover(nil, album: pick[0])))
+                                                primaryFormat: "flac", coverUrl: DroppedNeedle.artwork(album: pick[0])))
                 // `-platineAlbum "<mbid>|<titre>"` pour un autre album du catalogue.
                 case "album-catalog":
                     let pick = (UserDefaults.standard.string(forKey: "platineAlbum") ?? "00054665-89fa-33d5-a8f0-1728ea8c32c3|Homework")

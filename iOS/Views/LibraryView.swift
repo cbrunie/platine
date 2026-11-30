@@ -662,6 +662,34 @@ struct PlaylistView: View {
     private var source: PlaySource { summary.source }
 
     var body: some View {
+        #if os(tvOS)
+        // Comme une playlist dans Musique sur Apple TV : la pochette à gauche, les plages à droite.
+        TVCollectionPage(
+            title: detail?.name ?? summary.name,
+            subtitle: summary.isOwner == false ? summary.ownerName.map { "De \($0)" } : nil,
+            meta: detail.map { detail in
+                Dates.summary(tracks: detail.tracks.count, seconds: detail.totalDuration ?? detail.tracks.compactMap(\.duration).reduce(0, +))
+            },
+            canPlay: !playable.isEmpty,
+            play: { player.play(playable, source: source, using: client) },
+            shuffle: { player.play(playable.shuffled(), source: source, using: client) }
+        ) {
+            PlaylistArtwork(covers: summary.covers)
+        } actions: {
+            Button("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(playable, using: client) }
+        } rows: {
+            ForEach(detail?.tracks ?? []) { entry in
+                // Pas encore dans les bacs : visible, estompée.
+                TVTrackRow(cover: entry.coverUrl, title: entry.trackName, subtitle: entry.artistName,
+                           playing: entry.track.map { player.current?.id == $0.id } ?? false, missing: entry.track == nil) {
+                    if let track = entry.track, let index = playable.firstIndex(of: track) {
+                        player.play(playable, from: index, source: source, using: client)
+                    }
+                }
+            }
+        }
+        .task { await load() }
+        #else
         List {
             header
             if !loaded { SkeletonRows(count: min(summary.trackCount ?? 8, 15)) }
@@ -691,6 +719,7 @@ struct PlaylistView: View {
         }
         .alert("Playlist", isPresented: .constant(error != nil)) { Button("OK") { error = nil } } message: { Text(error ?? "") }
         .task { await load() }
+        #endif
     }
 
     private var header: some View {

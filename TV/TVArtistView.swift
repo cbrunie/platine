@@ -21,7 +21,7 @@ struct TVArtistView: View {
     @State private var owned: [Track]?
     @State private var followed = false
     @State private var scrolled = false
-    @State private var asking: TopSong?
+    @State private var asking: PanelRequest?
     @State private var readsBio = false
 
     private static let margin: CGFloat = 80
@@ -52,17 +52,7 @@ struct TVArtistView: View {
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 120 } action: { _, new in scrolled = new }
         .background { backdrop }
         .ignoresSafeArea()
-        .disabled(asking != nil)
-        .overlay(alignment: .bottom) {
-            if let song = asking {
-                RequestPanel(song: song, artist: artist) { asking = nil }
-                    .padding(.horizontal, Self.margin)
-                    .padding(.bottom, 68)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onExitCommand { asking = nil }
-            }
-        }
-        .animation(.easeInOut(duration: 0.35), value: asking?.title)
+        .requestPanel($asking)
         .animation(.easeInOut(duration: 0.4), value: scrolled)
         .fullScreenCover(isPresented: $readsBio) { BioView(name: artist.name, text: bio ?? "") }
         .toolbar(.hidden, for: .navigationBar)
@@ -138,7 +128,7 @@ struct TVArtistView: View {
                         if scrolled { title("Classement des morceaux") }
                         LazyHGrid(rows: [GridItem(.fixed(114), spacing: 38), GridItem(.fixed(114))], spacing: Self.gap) {
                             ForEach(Array(topSongs.prefix(20).enumerated()), id: \.offset) { _, song in
-                                Button { open(song) } label: { SongCard(song: song) }
+                                Button { open(song) } label: { SongCard(song: song, owned: has(song)) }
                                     .buttonStyle(CardStyle())
                             }
                         }
@@ -175,7 +165,8 @@ struct TVArtistView: View {
                     ForEach(items, id: \.id) { release in
                         NavigationLink(value: release.album(by: artist)) {
                             CoverCard(cover: release.album(by: artist).cover, side: side,
-                                      title: release.title ?? "", subtitle: release.year.map(String.init))
+                                      title: release.title ?? "", subtitle: release.year.map(String.init),
+                                      owned: release.inLibrary == true)
                         }
                         .buttonStyle(CardStyle(lift: false))
                     }
@@ -298,6 +289,11 @@ struct TVArtistView: View {
         return (discography.albums + discography.eps + discography.singles).max { ($0.year ?? 0) < ($1.year ?? 0) }
     }
 
+    private func has(_ song: TopSong) -> Bool {
+        let key = Discography.titleKey(song.title)
+        return owned?.contains { Discography.titleKey($0.title) == key } ?? false
+    }
+
     /// Un morceau qu'on a se lit, avec les suivants du classement qu'on a ; sinon on propose de le demander.
     private func open(_ song: TopSong) {
         guard let owned else { return }
@@ -305,7 +301,18 @@ struct TVArtistView: View {
         if let index = owned.firstIndex(where: { Discography.titleKey($0.title) == key }) {
             player.play(owned, from: index, using: client)
         } else {
-            asking = song
+            asking = PanelRequest(
+                cover: DroppedNeedle.cover(nil, album: song.releaseGroupMbid), title: song.title,
+                subtitle: [artist.name, song.releaseName].compactMap(\.self).joined(separator: " – "),
+                recording: song.recordingMbid,
+                request: TrackRequest(artistName: artist.name, trackTitle: song.title, albumTitle: song.releaseName,
+                                      durationSeconds: nil, releaseGroupMbid: song.releaseGroupMbid,
+                                      artistMbid: artist.id, releaseId: song.originalReleaseMbid),
+                album: song.releaseGroupMbid.map { album in
+                    LocalAlbum(musicbrainzId: album, name: song.releaseName ?? song.title, artistName: artist.name,
+                               artistMbid: artist.id, year: nil, trackCount: nil, primaryFormat: nil, coverUrl: nil,
+                               releaseGroupMbid: album)
+                })
         }
     }
 
@@ -425,9 +432,12 @@ private struct CoverCard<Art: View>: View {
     let side: CGFloat
     let title: String
     let subtitle: String?
+    var owned = false
     let art: Art
 
-    init(cover: String?, side: CGFloat, title: String, subtitle: String?, @ViewBuilder art: () -> Art = { EmptyView() }) {
+    init(cover: String?, side: CGFloat, title: String, subtitle: String?, owned: Bool = false,
+         @ViewBuilder art: () -> Art = { EmptyView() }) {
+        self.owned = owned
         self.cover = cover
         self.side = side
         self.title = title
@@ -436,12 +446,14 @@ private struct CoverCard<Art: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        // Au focus, la pochette grandit de 6 % : la légende s'écarte d'autant (les grandes surtout).
+        VStack(spacing: 16 + side * 0.04) {
             Group {
                 if Art.self == EmptyView.self { Cover(path: cover, size: side, radius: 14) } else { art }
             }
             .frame(width: side, height: side)
             .clipShape(.rect(cornerRadius: 14))
+            .overlay(alignment: .bottomTrailing) { if owned { OwnedPill().padding(12) } }
             Caption(title: title, subtitle: subtitle).frame(width: side)
         }
     }
@@ -473,10 +485,12 @@ private struct LatestCard: View {
 /// Un morceau du classement : sa pochette carrée, le titre, l'album.
 private struct SongCard: View {
     let song: TopSong
+    let owned: Bool
 
     var body: some View {
         HStack(spacing: 14) {
             Cover(path: DroppedNeedle.cover(nil, album: song.releaseGroupMbid), size: 114, radius: 0)
+                .overlay(alignment: .bottomTrailing) { if owned { OwnedPill().padding(6) } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.system(size: 28, weight: .medium)).oneLine()
                 if let release = song.releaseName { Text(release).font(.system(size: 26)).foregroundStyle(.secondary).oneLine() }
@@ -484,60 +498,6 @@ private struct SongCard: View {
             Spacer(minLength: 12)
         }
         .frame(width: 560, height: 114)
-    }
-}
-
-// MARK: Demander
-
-/// Le panneau du bas, comme « Infos » d'À l'écoute : un morceau qu'on n'a pas, et de quoi le demander.
-private struct RequestPanel: View {
-    let song: TopSong
-    let artist: ArtistRef
-    let close: () -> Void
-
-    @Environment(\.client) private var client
-    @State private var state = State.idle
-
-    private enum State { case idle, sending, sent, failed }
-
-    var body: some View {
-        TVPanel(cover: DroppedNeedle.cover(nil, album: song.releaseGroupMbid), title: song.title,
-                subtitle: [artist.name, song.releaseName].compactMap(\.self).joined(separator: " – "),
-                detail: detail) {
-            if let recording = song.recordingMbid {
-                Button { send(recording) } label: {
-                    PanelLabel(state == .sent ? "Demandé" : "Demander", state == .sent ? "checkmark" : "plus")
-                }
-                .panelButton(first: true)
-                .disabled(state == .sending || state == .sent)
-            }
-            if let album = song.releaseGroupMbid {
-                NavigationLink(value: LocalAlbum(musicbrainzId: album, name: song.releaseName ?? song.title, artistName: artist.name,
-                                                 artistMbid: artist.id, year: nil, trackCount: nil, primaryFormat: nil,
-                                                 coverUrl: nil, releaseGroupMbid: album)) {
-                    PanelLabel("Voir l'album", "music.note.square.stack")
-                }
-                .panelButton(first: song.recordingMbid == nil)
-                .simultaneousGesture(TapGesture().onEnded(close))
-            }
-        }
-    }
-
-    private var detail: String {
-        switch state {
-        case .idle: "Pas encore dans tes bacs"
-        case .sending: "Demande en cours…"
-        case .sent: "Demandé : il arrivera dans tes bacs"
-        case .failed: "La demande n'est pas passée, réessaie"
-        }
-    }
-
-    private func send(_ recording: String) {
-        state = .sending
-        let request = TrackRequest(artistName: artist.name, trackTitle: song.title, albumTitle: song.releaseName,
-                                   durationSeconds: nil, releaseGroupMbid: song.releaseGroupMbid,
-                                   artistMbid: artist.id, releaseId: song.originalReleaseMbid)
-        Task { state = (try? await client.requestTrack(recording, request)) == nil ? .failed : .sent }
     }
 }
 
@@ -559,5 +519,17 @@ private struct BioView: View {
             .frame(maxWidth: .infinity)
         }
         .background(.ultraThinMaterial)
+    }
+}
+
+/// Déjà dans la discothèque : une pastille, l'icône seule.
+struct OwnedPill: View {
+    var body: some View {
+        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold))
+            .foregroundStyle(.black)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(.white.opacity(0.9)))
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 2)
+            .accessibilityLabel("Dans tes bacs")
     }
 }

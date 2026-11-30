@@ -31,6 +31,10 @@ struct AlbumView: View {
     @State private var showsRequests = false
     /// Les plages déjà demandées seules, avec l'état de leur demande.
     @State private var requestedTracks: [String: String] = [:]
+    #if os(tvOS)
+    /// Apple TV : la plage manquante qu'on propose de demander.
+    @State private var asking: PanelRequest?
+    #endif
 
     /// L'album est demandé : ses plages arriveront avec lui, on ne les demande plus une à une.
     private var albumRequested: Bool { albumRequest != nil || albumHeld != nil || albumSent != nil }
@@ -99,62 +103,67 @@ struct AlbumView: View {
     }
 
     #if os(tvOS)
-    /// Comme un album dans Musique sur Apple TV : la pochette, le titre et les boutons dans une colonne
-    /// fixe à gauche, les plages qui défilent à droite.
+    /// Comme un album dans Musique sur Apple TV : la pochette en grand à gauche ; le titre,
+    /// l'artiste, « Lecture », « Aléatoire », « ••• » puis les plages à droite. Une plage qui manque
+    /// ouvre le panneau du bas pour la demander.
     private var tvLayout: some View {
-        HStack(alignment: .top, spacing: 80) {
-            VStack(alignment: .leading, spacing: 18) {
-                Cover(path: album.cover, size: 440, radius: 16)
-                    .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                    .padding(.bottom, 12)
-                Text(album.name).font(.display(22, relativeTo: .title2)).lineLimit(2)
-                Group {
-                    if let artist = ArtistDirectory.shared.ref(id: album.artistMbid, named: album.artistName) {
-                        // Le nom de l'artiste ouvre sa page, d'un voile discret.
-                        NavigationLink(value: artist) { Text(album.artistName) }.buttonStyle(FocusTextStyle())
-                    } else {
-                        Text(album.artistName)
-                    }
-                }
-                .font(.title3).foregroundStyle(.white.opacity(0.75))
-                Text([album.year.map(String.init), album.primaryFormat?.uppercased(),
-                      tracks.isEmpty ? nil : "\(tracks.count) plages"].compactMap(\.self).joined(separator: " · "))
-                    .font(.callout).foregroundStyle(.white.opacity(0.6))
-                HStack(spacing: 20) {
-                    Button { player.play(tracks, source: source, using: client) } label: {
-                        Label("Lecture", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(.white)
-                    .foregroundStyle(.black)
-                    Button("Aléatoire", systemImage: "shuffle") { player.play(tracks.shuffled(), source: source, using: client) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                    Button("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(tracks, using: client) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                    NavigationLink(value: Route("radio-album-\(album.musicbrainzId)") {
-                        RadioView(seedType: "album", seedID: catalogID, title: album.name)
-                    }) {
-                        Label("Radio", systemImage: "dot.radiowaves.left.and.right").labelStyle(.iconOnly)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                }
-                .disabled(tracks.isEmpty)
-                .padding(.top, 10)
+        TVCollectionPage(
+            title: album.name, subtitle: album.artistName,
+            artist: ArtistDirectory.shared.ref(id: album.artistMbid, named: album.artistName),
+            meta: [info?.type, (info?.releaseDate.map { String($0.prefix(4)) }) ?? album.year.map(String.init),
+                   album.primaryFormat?.uppercased()].compactMap(\.self).joined(separator: " · "),
+            canPlay: !tracks.isEmpty,
+            play: { player.play(tracks, source: source, using: client) },
+            shuffle: { player.play(tracks.shuffled(), source: source, using: client) },
+            // Pas dans les bacs : « Demander » à la place de la lecture, du même style.
+            request: albumAsk
+        ) {
+            Cover(path: album.cover, size: 800, radius: 0)
+        } actions: {
+            Button("Lire ensuite", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext(tracks, using: client) }
+            NavigationLink(value: Route("radio-album-\(album.musicbrainzId)") {
+                RadioView(seedType: "album", seedID: catalogID, title: album.name)
+            }) { Label("Radio", systemImage: "dot.radiowaves.left.and.right") }
+            if let artist = ArtistDirectory.shared.ref(id: album.artistMbid, named: album.artistName) {
+                NavigationLink(value: artist) { Label("Voir l'artiste", systemImage: "music.microphone") }
             }
-            .frame(width: 440, alignment: .leading)
-            .focusSection()
-
-            List { rows }
-                .listStyle(.plain)
-                .scrollClipDisabled()
-                .focusSection()
+        } rows: {
+            ForEach(entries) { entry in
+                switch entry {
+                case let .owned(track, number):
+                    TVTrackRow(number: String(number), title: track.title, playing: player.current?.id == track.id) {
+                        player.play(tracks, from: tracks.firstIndex(of: track) ?? 0, source: source, using: client)
+                    }
+                case let .missing(track):
+                    TVTrackRow(number: String(track.position), title: track.title, missing: true) {
+                        guard let catalog, !albumRequested else { return }
+                        asking = PanelRequest(cover: album.cover, title: track.title,
+                                              subtitle: "\(album.artistName) – \(album.name)",
+                                              recording: track.recordingId, request: request(for: track, in: catalog))
+                    }
+                }
+            }
         }
-        .padding(.top, 40)
+        .requestPanel($asking)
+    }
+
+    private var albumAsk: (label: String, done: Bool, send: () -> Void)? {
+        guard loaded, tracks.isEmpty else { return nil }
+        let label = albumRequested ? "Demandé" : albumFailed ? "Réessayer" : "Demander"
+        return (label, albumRequested, requestAlbum)
+    }
+
+    private func requestAlbum() {
+        Task {
+            do {
+                _ = try await client.request(AlbumRequest(musicbrainzId: catalogID, artist: album.artistName,
+                                                         album: album.name, year: album.year))
+                albumSent = .now
+                albumFailed = false
+            } catch {
+                albumFailed = true
+            }
+        }
     }
     #endif
 
