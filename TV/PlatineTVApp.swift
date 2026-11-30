@@ -9,6 +9,11 @@ struct PlatineTVApp: App {
         if let client = Session.shared.client { Player.shared.connect(client) }
         // Les pages de l'iPhone à l'échelle de la télé.
         Font.displayScale = TV.scale
+        #if DEBUG
+        // `-platineVinyl YES` : démarre en mode platine, pour les essais. Écrit le réglage une fois
+        // (passé lui-même en argument, il resterait figé et le bouton ne le changerait plus).
+        if UserDefaults.standard.bool(forKey: "platineVinyl") { UserDefaults.standard.set(true, forKey: "turntable") }
+        #endif
     }
 
     var body: some Scene {

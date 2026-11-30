@@ -24,23 +24,39 @@ struct VinylDeck: View {
 
     /// La pochette du morceau en cours, posée sur la platine à l'arrivée puis descendue.
     @State private var sleeved = true
+    /// La platine est à sa place, à gauche, l'étagère sortie. Faux à l'arrivée et au départ : la
+    /// pochette est au centre, là où le carrousel la montre, pour passer de l'un à l'autre sans saut.
+    @State private var docked = false
+    /// Le disque qu'on vient de choisir : sa pochette part de l'étagère vers la platine.
+    @State private var flying = false
+    @State private var lastLooked: Int?
     /// On s'est arrêté sur un disque : il sort de sa pochette.
     @State private var settled = false
 
     static let side: CGFloat = 520
     private static let platter: CGFloat = 560
     private static let platterCenter = CGPoint(x: 370, y: 250)
+    /// La pochette en cours dans le carrousel : au milieu, en haut du cadre.
+    private static let carouselCenter = CGPoint(x: 960, y: 260)
     /// Le centre de la pochette qu'on regarde.
     private static let openX: CGFloat = 1290
-    private static let motion = Animation.spring(response: 0.36, dampingFraction: 0.88)
+    private static let motion = Animation.spring(response: 0.32, dampingFraction: 0.9)
+    /// La pochette pivote plus vite qu'elle ne glisse : celle qu'on quitte se remet de côté tout de
+    /// suite, et en feuilletant vite il n'y a jamais deux pochettes de face l'une sur l'autre.
+    private static let turn = Animation.spring(response: 0.2, dampingFraction: 0.95)
 
     private var looking: Int? { active ? browsing : nil }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             platterView
-            ForEach(shown, id: \.self) { index in sleeve(index) }
-            disc
+            // L'étagère sort de la droite avec la platine, et y repart.
+            Group {
+                ForEach(shown, id: \.self) { index in sleeve(index) }
+                disc
+            }
+            .offset(x: docked ? 0 : 260)
+            .opacity(docked ? 1 : 0)
             captions
         }
         .frame(width: 1920, height: 630, alignment: .topLeading)
@@ -51,26 +67,55 @@ struct VinylDeck: View {
             try? await Task.sleep(for: .seconds(0.32))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { settled = true } }
         }
-        .onAppear { withAnimation(.easeInOut(duration: 0.5).delay(0.15)) { sleeved = false } }
-        .onChange(of: closing) { _, closing in withAnimation(.easeInOut(duration: 0.4)) { sleeved = closing } }
+        // Des pochettes au vinyle : la pochette glisse du centre à la platine, puis descend et
+        // découvre le disque. Au retour, l'inverse : elle remonte sur le disque, puis revient au centre.
+        .onAppear {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { docked = true }
+            withAnimation(.easeInOut(duration: 0.4).delay(0.3)) { sleeved = false }
+        }
+        .onChange(of: browsing) { _, new in if let new { lastLooked = new } }
+        // Un disque choisi : sa pochette va de l'étagère à la platine, puis descend et le découvre.
+        // Un morceau qui passe tout seul : la pochette se pose sur la platine et descend.
+        .onChange(of: current) { _, new in
+            guard docked, !closing else { return }
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) {
+                sleeved = true
+                flying = lastLooked == new
+            }
+            lastLooked = nil
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { flying = false }
+            withAnimation(.easeInOut(duration: 0.35).delay(0.4)) { sleeved = false }
+        }
+        .onChange(of: closing) { _, closing in
+            guard closing else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { sleeved = true }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.9).delay(0.3)) { docked = false }
+        }
     }
 
     // MARK: Platine
 
-    private var platterView: some View {
+    @ViewBuilder private var platterView: some View {
+        let cover = queue.indices.contains(current) ? queue[current].cover : nil
+        let home = docked ? Self.platterCenter : Self.carouselCenter
         ZStack {
-            Turntable(cover: queue.indices.contains(current) ? queue[current].cover : nil,
-                      isPlaying: playing && !sleeved, showsArm: true, glass: false)
+            Turntable(cover: cover, isPlaying: playing && !sleeved, showsArm: true, glass: false)
                 .frame(width: Self.platter, height: Self.platter)
+                // Sous sa pochette, le disque se fait plus petit qu'elle : rien ne dépasse.
+                .scaleEffect(sleeved ? 0.88 : 1)
             // Le focus sur la platine : un liseré, pas d'ombre (elle se recalculerait à chaque tour).
-            Circle().strokeBorder(.white.opacity(active && looking == nil ? 0.55 : 0), lineWidth: 4)
+            Circle().strokeBorder(.white.opacity(active && looking == nil && !sleeved ? 0.55 : 0), lineWidth: 4)
                 .frame(width: Self.platter + 18, height: Self.platter + 18)
                 .animation(.easeOut(duration: 0.15), value: active && looking == nil)
-            Cover(path: queue.indices.contains(current) ? queue[current].cover : nil, size: Self.side, radius: 12)
-                .offset(y: sleeved ? 0 : 200)
-                .opacity(sleeved ? 1 : 0)
         }
-        .position(Self.platterCenter)
+        .position(home)
+        Cover(path: cover, size: Self.side, radius: 12)
+            .offset(y: sleeved ? 0 : 200)
+            .opacity(sleeved ? 1 : 0)
+            .position(flying ? CGPoint(x: Self.openX, y: Self.side / 2) : home)
+            .zIndex(600)
     }
 
     // MARK: Étagère
@@ -126,11 +171,16 @@ struct VinylDeck: View {
         return Cover(path: queue[index].cover, size: Self.side, radius: 10)
             // Un voile, pas un filtre : rien à recalculer pendant le mouvement.
             .overlay { Color.black.opacity(pose.dim).clipShape(.rect(cornerRadius: 10)) }
-            .scaleEffect(pose.scale)
-            .rotation3DEffect(.degrees(pose.angle), axis: (x: 0, y: 1, z: 0), perspective: 0.3)
+            .animation(Self.turn) { content in
+                content
+                    .scaleEffect(pose.scale)
+                    .rotation3DEffect(.degrees(pose.angle), axis: (x: 0, y: 1, z: 0), perspective: 0.3)
+            }
             .opacity(pose.opacity)
             .position(x: pose.x, y: Self.side / 2)
             .zIndex(pose.z)
+            // Une pochette qui quitte l'étagère (elle part sur la platine) disparaît d'un coup.
+            .transition(.identity)
     }
 
     /// Le disque de la pochette qu'on regarde : caché derrière elle, il sort par la gauche quand on s'arrête.
@@ -152,13 +202,16 @@ struct VinylDeck: View {
         ZStack(alignment: .topLeading) {
             if queue.indices.contains(current) {
                 caption(queue[current], playing: true)
-                    .position(x: Self.platterCenter.x, y: Self.platterCenter.y + Self.platter / 2 + 54)
+                    .position(docked ? CGPoint(x: Self.platterCenter.x, y: Self.platterCenter.y + Self.platter / 2 + 54)
+                              : CGPoint(x: Self.carouselCenter.x, y: Self.side + 57))
             }
             if let looking, queue.indices.contains(looking) {
+                // Le titre change d'un coup : en fondu, deux titres se lisaient l'un sur l'autre.
                 caption(queue[looking], playing: false)
                     .position(x: Self.openX, y: Self.side + 54)
                     .id(looking)
-                    .transition(.opacity)
+                    .transition(.identity)
+                    .animation(nil, value: looking)
             }
         }
         .opacity(quiet ? 0 : 1)

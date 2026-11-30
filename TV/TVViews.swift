@@ -70,14 +70,19 @@ struct TVNowPlaying: View {
         #endif
     }
 
-    /// Vers les pochettes : le bras se lève, la pochette remonte sur le disque, puis le carrousel revient.
+    /// Vers les pochettes : le bras se lève, la pochette remonte sur le disque et revient au centre,
+    /// là où le carrousel la reprend. Sans l'étagère à l'écran (paroles, file éteinte), on bascule tout de suite.
     private func toggleVinyl() {
-        guard turntable else { turntable = true; return }
+        guard turntable, shelving, !lifting else {
+            if !lifting { turntable.toggle() }
+            return
+        }
         lifting = true
+        browsing = nil
         Task {
-            try? await Task.sleep(for: .seconds(0.7))
-            closing = true
             try? await Task.sleep(for: .seconds(0.45))
+            closing = true
+            try? await Task.sleep(for: .seconds(0.85))
             turntable = false
             lifting = false
             closing = false
@@ -138,7 +143,8 @@ struct TVNowPlaying: View {
                     deck.transition(.opacity)
                 } else { carousel.transition(.opacity) }
             }
-            .animation(.easeInOut(duration: 0.4), value: shelving)
+            // La pochette en cours est au même endroit des deux côtés : un fondu court suffit.
+            .animation(.easeInOut(duration: 0.22), value: shelving)
             // En haut du cadre : allumer ou éteindre la file ne fait pas bouger la pochette en cours.
             .frame(height: 630, alignment: .top)
             // Pendant « Infos », le focus reste dans le panneau.
@@ -203,7 +209,8 @@ struct TVNowPlaying: View {
             .focused($focus, equals: .control("deck"))
             .onMoveCommand { if $0 == .right { browse(1) } }
         }
-        .onAppear { focus = .control("deck") }
+        // Le focus vient à l'étagère en arrivant, sauf s'il est sur un bouton (celui qui a changé de mode).
+        .onAppear { if !onControl { focus = .control("deck") } }
         .onChange(of: focus) { _, new in
             if new == .control("deckLeft") {
                 browse(-1)
@@ -211,6 +218,12 @@ struct TVNowPlaying: View {
             }
         }
         .onChange(of: player.index) { browsing = nil }
+    }
+
+    /// Le focus est sur un bouton du bas, pas sur une pochette ni sur l'étagère.
+    private var onControl: Bool {
+        guard case let .control(name) = focus else { return false }
+        return name != "deck" && name != "deckLeft"
     }
 
     /// Le focus est sur l'étagère (ou en transit par son garde-fou).
@@ -239,7 +252,8 @@ struct TVNowPlaying: View {
             .onAppear {
                 proxy.scrollTo(player.index, anchor: .center)
                 // La barre de lecture prendrait le focus : il part de la pochette en cours, comme Musique.
-                focus = .track(player.index)
+                // Sauf s'il est déjà sur un bouton (on vient de changer de mode avec lui).
+                if !onControl { focus = .track(player.index) }
             }
             .onChange(of: player.index) { _, index in withAnimation { proxy.scrollTo(index, anchor: .center) } }
         }
