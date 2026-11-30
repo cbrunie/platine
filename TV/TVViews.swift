@@ -168,8 +168,6 @@ struct TVNowPlaying: View {
         }
         .buttonStyle(.bubble)
         .focused($focus, equals: .track(index))
-        // Le disque qui sort de sa pochette passe devant la voisine.
-        .zIndex(focus == .track(index) ? 1 : 0)
         .matchedGeometryEffect(id: index == player.index ? "current" : "track\(index)", in: art)
     }
 
@@ -407,9 +405,9 @@ private struct Equalizer: View {
     }
 }
 
-/// Une pochette du bac en mode platine, comme une étagère à vinyles : au focus, le disque sort à
-/// moitié de sa pochette ; le morceau en cours a son disque sur la platine, bras posé. Entre deux, le
-/// disque roule vraiment (il tourne de la distance parcourue). Repasser aux pochettes le range.
+/// Une pochette du bac en mode platine, comme une étagère à vinyles, sans effets : au focus, le
+/// disque dépasse un peu sur le côté ; le morceau en cours a son disque sur la platine. Passer des
+/// pochettes au vinyle fait descendre la pochette ; revenir la fait remonter sur le disque.
 private struct Sleeve: View {
     let cover: String?
     let side: CGFloat
@@ -419,66 +417,48 @@ private struct Sleeve: View {
     let playing: Bool
 
     @Environment(\.isFocused) private var focused
-    @State private var phase = Phase.sleeved
-    @State private var moving: Task<Void, Never>?
-    /// Le disque reste dessiné jusqu'à ce qu'il soit tout à fait rentré.
-    @State private var drawn = false
 
-    private enum Phase { case sleeved, peek, out, platter }
-
-    private var target: Phase {
-        guard vinyl else { return .sleeved }
-        return current ? .platter : focused ? .peek : .sleeved
-    }
-
-    /// De combien le disque est sorti, vers la droite.
-    private var offset: CGFloat {
-        switch phase {
-        case .sleeved, .platter: 0
-        case .peek: side * 0.42
-        case .out: side * 0.7
-        }
-    }
+    private var onPlatter: Bool { current && vinyl }
+    private var peeking: Bool { vinyl && !current && focused }
 
     var body: some View {
         ZStack {
-            // Rien à dessiner tant que le disque est rangé : la grille de pochettes reste légère.
-            if drawn || phase != .sleeved {
-                // Le bras attend que le disque soit sur la platine pour se poser.
-                Turntable(cover: cover, isPlaying: playing && phase == .platter, showsArm: current && vinyl)
+            if onPlatter {
+                Turntable(cover: cover, isPlaying: playing, showsArm: true)
                     .frame(width: side * 0.96, height: side * 0.96)
-                    // Il roule : un tour par circonférence parcourue.
-                    .rotationEffect(.degrees(offset / (.pi * side * 0.96) * 360))
-                    .offset(x: offset)
-                    .transition(.identity)
+            } else if vinyl {
+                // Le disque rangé, qui dépasse au focus.
+                Disc(cover: cover)
+                    .frame(width: side * 0.92, height: side * 0.92)
+                    .offset(x: peeking ? side * 0.12 : 0)
+                    .animation(.easeInOut(duration: 0.4), value: peeking)
             }
             Cover(path: cover, size: side, radius: 12)
-                .shadow(color: .black.opacity(phase == .sleeved ? 0 : 0.4), radius: 12, x: 6)
-                .opacity(phase == .platter ? 0 : 1)
-                .scaleEffect(phase == .platter ? 0.9 : 1)
-                .offset(x: phase == .platter ? -side * 0.12 : 0)
+                .opacity(onPlatter ? 0 : 1)
+                .offset(y: onPlatter ? side * 0.35 : 0)
         }
         .frame(width: side, height: side)
-        .onChange(of: target, initial: true) { _, target in move(to: target) }
+        // Seul le passage pochettes ↔ vinyle s'anime ; un nouveau morceau se met en place tout de suite.
+        .animation(.easeInOut(duration: 0.5), value: vinyl)
     }
+}
 
-    /// Sortir pour la platine ou rentrer dans la pochette passe par « sorti » : le disque quitte la
-    /// pochette, puis roule à sa place.
-    private func move(to target: Phase) {
-        moving?.cancel()
-        guard target != phase else { return }
-        let through = (target == .platter && phase != .platter) || (target == .sleeved && phase == .platter)
-        drawn = true
-        moving = Task {
-            if through {
-                withAnimation(.easeOut(duration: 0.35)) { phase = .out }
-                try? await Task.sleep(for: .seconds(0.35))
-                guard !Task.isCancelled else { return }
-            }
-            withAnimation(.spring(duration: 0.6, bounce: 0.15)) { phase = target } completion: {
-                if phase == .sleeved { drawn = false }
+/// Un disque simple, sans verre ni bras : celui qu'on aperçoit dans sa pochette.
+private struct Disc: View {
+    let cover: String?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let side = geometry.size.width
+            ZStack {
+                Circle().fill(Color(white: 0.08))
+                ForEach([0.1, 0.2, 0.3], id: \.self) { inset in
+                    Circle().strokeBorder(.white.opacity(0.06), lineWidth: 1).padding(side * inset)
+                }
+                Cover(path: cover, size: side * 0.33, radius: side * 0.165)
             }
         }
+        .aspectRatio(1, contentMode: .fit)
     }
 }
 
