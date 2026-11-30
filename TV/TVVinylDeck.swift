@@ -176,16 +176,10 @@ struct VinylDeck: View {
         }
         let step = rank(index) - rank(looking)
         if step == 0 { return Pose(x: Self.openX, z: 500) }
-        // L'ordre d'empilement ne s'inverse jamais entre deux pochettes qui se chevauchent : des deux
-        // côtés, la plus proche de celle qu'on regarde est devant, et celle qu'on regarde devant
-        // toutes. Une pochette qui quitte une pile pour venir de face (ou l'inverse) était déjà
-        // devant ses voisines et le reste : rien ne passe « à travers » pendant le mouvement.
-        // (Avant, la pile de gauche était rangée à l'envers : la pochette qui en sortait sautait
-        // d'un coup devant celles qui la couvraient.)
         if step < 0 {
             // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
-            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 300 - Double(n),
+            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 0,
                            dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
@@ -204,7 +198,12 @@ struct VinylDeck: View {
             }
             .opacity(pose.opacity)
             .position(x: pose.x, y: Self.side / 2)
-            .zIndex(pose.z)
+            // La profondeur vient du rang, pas de la pose : sur toute l'étagère, une pochette est
+            // devant celles qui la suivent (elles regardent la platine, la plus à gauche est la plus
+            // proche de nous). Comme les pochettes ne se doublent jamais, cet ordre ne change jamais :
+            // aucune ne passe « à travers » une autre pendant un mouvement. Avant, la profondeur
+            // changeait d'un coup avec la pose, pendant que les pochettes se chevauchaient encore.
+            .zIndex(-Double(rank(index)))
             // Une pochette qui quitte l'étagère (elle part sur la platine) disparaît d'un coup.
             .transition(.identity)
     }
@@ -216,7 +215,8 @@ struct VinylDeck: View {
                 .frame(width: Self.side * 0.92, height: Self.side * 0.92)
                 .position(x: Self.openX - (settled ? 170 : 0), y: Self.side / 2)
                 .opacity(settled ? 1 : 0)
-                .zIndex(499)
+                // Juste derrière sa pochette.
+                .zIndex(-Double(rank(looking)) - 0.5)
                 .id(looking)
                 .transition(.identity)
         }
