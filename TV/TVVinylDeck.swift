@@ -35,6 +35,8 @@ struct VinylDeck: View {
     /// Le disque qu'on vient de choisir : sa pochette part de l'étagère vers la platine.
     @State private var flying = false
     @State private var lastLooked: Int?
+    /// La pochette monte et descend (changement de mode) au lieu de s'effacer sur place.
+    @State private var drops = true
     /// On s'est arrêté sur un disque : il sort de sa pochette.
     @State private var settled = false
 
@@ -92,11 +94,14 @@ struct VinylDeck: View {
         // Un morceau qui passe tout seul : la pochette se pose sur la platine et descend.
         .onChange(of: current) { _, new in
             guard docked, !closing else { return }
+            // Un morceau qui passe tout seul : le disque change, sans pochette qui vient se poser.
+            guard lastLooked == new else { return }
             var instant = Transaction()
             instant.disablesAnimations = true
             withTransaction(instant) {
+                drops = false
                 sleeved = true
-                flying = lastLooked == new
+                flying = true
             }
             lastLooked = nil
             withAnimation(.spring(response: 0.42, dampingFraction: 0.9)) { flying = false }
@@ -104,7 +109,11 @@ struct VinylDeck: View {
         }
         .onChange(of: closing) { _, closing in
             guard closing else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { sleeved = true }
+            // Invisible à cet instant : on la place en bas, d'où elle remonte.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { drops = true }
+            withAnimation(.easeInOut(duration: 0.4)) { sleeved = true }
             withAnimation(.spring(response: 0.5, dampingFraction: 0.9).delay(0.3)) { docked = false }
         }
     }
@@ -133,7 +142,9 @@ struct VinylDeck: View {
         }
         .position(home)
         Cover(path: cover, size: Self.side, radius: 12)
-            // En fondu sur place : elle ne monte ni ne descend.
+            // En changeant de mode, elle descend pour découvrir le disque et remonte du bas pour le
+            // reprendre. Pour un disque choisi sur l'étagère, elle s'efface sur place.
+            .offset(y: sleeved || !drops ? 0 : 200)
             .opacity(sleeved ? 1 : 0)
             .position(flying ? CGPoint(x: Self.openX, y: Self.side / 2) : home)
             .zIndex(600)
