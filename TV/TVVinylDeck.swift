@@ -68,6 +68,7 @@ struct VinylDeck: View {
         .frame(width: 1920, height: 630, alignment: .topLeading)
         .animation(Self.motion, value: looking)
         .animation(Self.motion, value: current)
+        .animation(.easeInOut(duration: 0.45), value: shelf)
         .task(id: looking) {
             settled = false
             try? await Task.sleep(for: .seconds(0.32))
@@ -108,9 +109,16 @@ struct VinylDeck: View {
 
     // MARK: Platine
 
+    /// Où est la platine : à gauche avec son étagère ; au milieu de l'écran sans elle (la file
+    /// éteinte) ; et à la place de la pochette du carrousel le temps de changer de mode.
+    private var platterHome: CGPoint {
+        guard docked else { return Self.carouselCenter }
+        return shelf ? Self.platterCenter : CGPoint(x: 960, y: Self.platterCenter.y)
+    }
+
     @ViewBuilder private var platterView: some View {
         let cover = queue.indices.contains(current) ? queue[current].cover : nil
-        let home = docked ? Self.platterCenter : Self.carouselCenter
+        let home = platterHome
         ZStack {
             Turntable(cover: cover, isPlaying: playing && !sleeved, showsArm: true, glass: false)
                 .frame(width: Self.platter, height: Self.platter)
@@ -218,7 +226,7 @@ struct VinylDeck: View {
         ZStack(alignment: .topLeading) {
             if queue.indices.contains(current) {
                 caption(queue[current], playing: true)
-                    .position(docked ? CGPoint(x: Self.platterCenter.x, y: Self.platterCenter.y + Self.platter / 2 + 54)
+                    .position(docked ? CGPoint(x: platterHome.x, y: platterHome.y + Self.platter / 2 + 54)
                               : CGPoint(x: Self.carouselCenter.x, y: Self.side + 57))
             }
             if let looking, queue.indices.contains(looking) {
