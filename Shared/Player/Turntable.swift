@@ -7,6 +7,9 @@ struct Turntable: View {
     let isPlaying: Bool
     /// Sans bras, pour un disque seul en décor.
     var showsArm = true
+    /// Le verre par-dessus le disque. Sans lui sur Apple TV dans le carrousel : recalculé à chaque
+    /// trame sur un disque qui tourne, il faisait saccader les animations autour.
+    var glass = true
 
     /// Un tour en 4,2 s, comme `.vinyl-spin` sur le web.
     private static let secondsPerTurn = 4.2
@@ -28,7 +31,7 @@ struct Turntable: View {
                         .rotationEffect(.degrees(turned / Self.secondsPerTurn * 360))
                 }
                 // Le verre reste fixe : seuls les sillons et l'étiquette tournent dessous.
-                .glassEffect(.clear, in: .circle)
+                .modifier(Glass(on: glass))
 
                 // Le reflet ne tourne pas avec le disque.
                 Circle()
@@ -159,5 +162,13 @@ struct VinylGlyph: View {
         }
         .compositingGroup()
         .frame(width: 22, height: 22)
+    }
+}
+
+private struct Glass: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.glassEffect(.clear, in: .circle) } else { content }
     }
 }
