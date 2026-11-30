@@ -42,6 +42,11 @@ nonisolated struct DroppedNeedle: Sendable {
         try await send("POST", "/requests/albums", body: album)
     }
 
+    /// Toute une discographie d'un coup, comme « Download discography » du site (500 albums au plus).
+    func requestDiscography(_ items: [BatchItem]) async throws -> BatchIntakeResponse {
+        try await send("POST", "/requests/batches", body: BatchIntake(items: Array(items.prefix(500))))
+    }
+
     func activeRequests() async throws -> ActiveRequests {
         try await send("GET", "/requests/active")
     }
@@ -691,6 +696,27 @@ nonisolated struct AlbumRequest: Encodable, Sendable {
     let artist: String?
     let album: String?
     let year: Int?
+}
+
+nonisolated struct BatchIntake: Encodable, Sendable {
+    let items: [BatchItem]
+    var monitorArtist = false
+    var autoDownloadArtist = false
+}
+
+nonisolated struct BatchItem: Encodable, Sendable {
+    let musicbrainzId: String
+    let albumTitle: String?
+    let artistMbid: String?
+    let artistName: String?
+    let year: Int?
+}
+
+nonisolated struct BatchIntakeResponse: Decodable, Sendable {
+    let success: Bool
+    let message: String
+    let requested: Int?
+    let skipped: Int?
 }
 
 nonisolated struct RequestAccepted: Decodable, Sendable {

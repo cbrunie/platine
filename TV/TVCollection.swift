@@ -14,10 +14,17 @@ struct TVCollectionPage<Art: View, Rows: View, Actions: View>: View {
     let shuffle: () -> Void
     /// Pas dans la discothèque : « Demander » (ou son état) à la place de « Lecture » et « Aléatoire ».
     var request: (label: String, done: Bool, send: () -> Void)? = nil
+    /// Les plages arrivent : des lignes vides en attendant.
+    var loading = false
     @ViewBuilder let art: Art
     /// Les choix de « ••• ».
     @ViewBuilder let actions: Actions
     @ViewBuilder let rows: Rows
+
+    /// Le focus part de « Lecture » (ou « Demander »), pas du nom de l'artiste. Ce bouton n'existe
+    /// qu'une fois les plages connues : on le lui donne à ce moment-là, si on n'a pas encore bougé.
+    @FocusState private var primary: Bool
+    @State private var opened = Date.now
 
     var body: some View {
         // Sous la barre de navigation, la pochette alignée sur son icône.
@@ -30,7 +37,18 @@ struct TVCollectionPage<Art: View, Rows: View, Actions: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
-                    LazyVStack(alignment: .leading, spacing: 0) { rows }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        rows
+                        if loading {
+                            ForEach(0 ..< 9, id: \.self) { index in
+                                RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.1))
+                                    .frame(width: index % 3 == 2 ? 360 : 520, height: 26)
+                                    .padding(.leading, 86)
+                                    .frame(height: 90, alignment: .leading)
+                            }
+                            .pulsing()
+                        }
+                    }
                         .padding(.top, 40)
                         .focusSection()
                 }
@@ -43,6 +61,10 @@ struct TVCollectionPage<Art: View, Rows: View, Actions: View>: View {
         .padding(.leading, 58)
         .padding(.trailing, 80)
         .ignoresSafeArea()
+        .onAppear { opened = .now; primary = true }
+        .onChange(of: canPlay || request != nil) { _, ready in
+            if ready, Date.now.timeIntervalSince(opened) < 3 { primary = true }
+        }
     }
 
     private var header: some View {
@@ -69,6 +91,7 @@ struct TVCollectionPage<Art: View, Rows: View, Actions: View>: View {
                             .padding(.horizontal, 30).frame(height: 70)
                     }
                     .buttonStyle(RoundStyle(shape: .capsule, selected: true))
+                    .focused($primary)
                     .disabled(request.done)
                 } else {
                     Group {
@@ -77,6 +100,7 @@ struct TVCollectionPage<Art: View, Rows: View, Actions: View>: View {
                                 .padding(.horizontal, 30).frame(height: 70)
                         }
                         .buttonStyle(RoundStyle(shape: .capsule, selected: true))
+                        .focused($primary)
                         Button(action: shuffle) {
                             Label("Aléatoire", systemImage: "shuffle").font(.system(size: 26, weight: .semibold))
                                 .padding(.horizontal, 30).frame(height: 70)

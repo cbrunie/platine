@@ -99,12 +99,15 @@ struct Cover: View {
         return Color(red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255)
     }
 
+    private static let empty = Color(white: 0.2)
+
     var body: some View {
         Group {
+            // Un gris neutre en attendant (ou sans) pochette : pas la teinte de l'app.
             if fills {
-                Color.base300
+                Self.empty
             } else {
-                Color.base300.frame(width: size, height: size).aspectRatio(1, contentMode: .fit)
+                Self.empty.frame(width: size, height: size).aspectRatio(1, contentMode: .fit)
             }
         }
             .overlay(alignment: .top) {

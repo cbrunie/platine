@@ -116,7 +116,8 @@ struct AlbumView: View {
             play: { player.play(tracks, source: source, using: client) },
             shuffle: { player.play(tracks.shuffled(), source: source, using: client) },
             // Pas dans les bacs : « Demander » à la place de la lecture, du même style.
-            request: albumAsk
+            request: albumAsk,
+            loading: !loaded || (tracks.isEmpty && !catalogLoaded)
         ) {
             Cover(path: album.cover, size: 800, radius: 0)
         } actions: {

@@ -23,6 +23,9 @@ struct TVArtistView: View {
     @State private var scrolled = false
     @State private var asking: PanelRequest?
     @State private var readsBio = false
+    @State private var confirmsDiscography = false
+    /// La réponse du serveur à « Télécharger la discographie ».
+    @State private var discographySent: String?
 
     private static let margin: CGFloat = 80
     private static let gap: CGFloat = 40
@@ -31,7 +34,7 @@ struct TVArtistView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // La photo occupe l'écran : le nom arrive en bas, les cartes juste dessous.
-                Color.clear.frame(height: 600)
+                Color.clear.frame(height: 540)
                 header
                 VStack(alignment: .leading, spacing: 56) {
                     firstRow
@@ -39,6 +42,9 @@ struct TVArtistView: View {
                         essentials(discography)
                         releases("Albums", discography.albums)
                         releases("Singles et EP", discography.singles + discography.eps)
+                    } else {
+                        skeletonShelf("Albums indispensables", side: 560)
+                        skeletonShelf("Albums", side: 320)
                     }
                     playlist
                     about
@@ -53,7 +59,12 @@ struct TVArtistView: View {
         .background { backdrop }
         .ignoresSafeArea()
         .requestPanel($asking)
-        .animation(.easeInOut(duration: 0.4), value: scrolled)
+        .confirmationDialog("Télécharger la discographie ?", isPresented: $confirmsDiscography, titleVisibility: .visible) {
+            Button("Demander \(missingReleases.count) disque\(missingReleases.count > 1 ? "s" : "")") { requestDiscography() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les albums et EP de \(artist.name) qui ne sont pas encore dans tes bacs.")
+        }
         .fullScreenCover(isPresented: $readsBio) { BioView(name: artist.name, text: bio ?? "") }
         .toolbar(.hidden, for: .navigationBar)
         .task { await DroppedNeedle.$fromDisk.withValue(true) { await load() }; await load() }
@@ -68,11 +79,16 @@ struct TVArtistView: View {
         ZStack {
             Color.base100
             Cover(path: image, size: nil, radius: 0, fills: true)
-                .blur(radius: scrolled ? 50 : 0)
-                .scaleEffect(scrolled ? 1.1 : 1)
+            // Le flou est fixe et passe en fondu : animer son rayon recalculerait l'image à chaque
+            // trame, et le défilement saccadait.
+            ZStack {
+                Cover(path: image, size: nil, radius: 0, fills: true).blur(radius: 50).scaleEffect(1.1)
+                Color.black.opacity(0.35)
+            }
+            .opacity(scrolled ? 1 : 0)
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            Color.black.opacity(scrolled ? 0.35 : 0)
         }
+        .animation(.easeInOut(duration: 0.5), value: scrolled)
         .ignoresSafeArea()
     }
 
@@ -86,6 +102,16 @@ struct TVArtistView: View {
             .accessibilityLabel("Lecture")
             Text(artist.name).font(.system(size: 80, weight: .bold)).oneLine()
             Spacer()
+            // « Download discography » du site : ce qui manque de ses albums et EP, en une fois.
+            if !missingReleases.isEmpty || discographySent != nil {
+                Button { confirmsDiscography = true } label: {
+                    Label(discographySent ?? "Télécharger la discographie", systemImage: discographySent == nil ? "arrow.down" : "checkmark")
+                        .font(.system(size: 26, weight: .semibold))
+                        .padding(.horizontal, 30).frame(height: 70)
+                }
+                .buttonStyle(RoundStyle(shape: .capsule))
+                .disabled(discographySent != nil)
+            }
             // Le cœur suit l'artiste : pas de « ••• », pas de libellé.
             Button { toggleFollow() } label: {
                 Image(systemName: followed ? "heart.fill" : "heart").font(.system(size: 26, weight: .semibold))
@@ -114,7 +140,8 @@ struct TVArtistView: View {
                 // Sa place est tenue dès le départ : arrivée après les morceaux, elle décalerait la rangée.
                 if discography == nil || latest != nil {
                     VStack(alignment: .leading, spacing: 18) {
-                        if scrolled { title("Dernière sortie") }
+                        // Leur place reste tenue : rien ne bouge en descendant.
+                        title("Dernière sortie").opacity(scrolled ? 1 : 0).animation(.easeInOut(duration: 0.4), value: scrolled)
                         if let latest {
                             NavigationLink(value: latest.album(by: artist)) { LatestCard(release: latest, artist: artist) }
                                 .buttonStyle(CardStyle())
@@ -123,9 +150,21 @@ struct TVArtistView: View {
                         }
                     }
                 }
+                if topSongs == nil {
+                    // En attendant : deux rangées de cartes vides.
+                    VStack(alignment: .leading, spacing: 18) {
+                        title("Classement des morceaux").opacity(0)
+                        LazyHGrid(rows: [GridItem(.fixed(114), spacing: 38), GridItem(.fixed(114))], spacing: Self.gap) {
+                            ForEach(0 ..< 6, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.1)).frame(width: 560, height: 114)
+                            }
+                        }
+                        .pulsing()
+                    }
+                }
                 if let topSongs, !topSongs.isEmpty {
                     VStack(alignment: .leading, spacing: 18) {
-                        if scrolled { title("Classement des morceaux") }
+                        title("Classement des morceaux").opacity(scrolled ? 1 : 0).animation(.easeInOut(duration: 0.4), value: scrolled)
                         LazyHGrid(rows: [GridItem(.fixed(114), spacing: 38), GridItem(.fixed(114))], spacing: Self.gap) {
                             ForEach(Array(topSongs.prefix(20).enumerated()), id: \.offset) { _, song in
                                 Button { open(song) } label: { SongCard(song: song, owned: has(song)) }
@@ -157,8 +196,25 @@ struct TVArtistView: View {
         if !items.isEmpty { shelf(name, items, side: 320) }
     }
 
+    /// En attendant la discographie : le titre et des pochettes vides.
+    private func skeletonShelf(_ name: String, side: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 18 + side * 0.04) {
+            title(name)
+            HStack(spacing: Self.gap) {
+                ForEach(0 ..< Int(1800 / (side + Self.gap)) + 1, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.1)).frame(width: side, height: side)
+                }
+            }
+            .pulsing()
+        }
+        .padding(.leading, Self.margin)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+    }
+
     private func shelf(_ name: String, _ items: [Release], side: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        // Au focus, une pochette grandit de 6 % : le titre au-dessus s'écarte d'autant.
+        VStack(alignment: .leading, spacing: 18 + side * 0.04) {
             title(name).padding(.horizontal, Self.margin)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: Self.gap) {
@@ -313,6 +369,27 @@ struct TVArtistView: View {
                                artistMbid: artist.id, year: nil, trackCount: nil, primaryFormat: nil, coverUrl: nil,
                                releaseGroupMbid: album)
                 })
+        }
+    }
+
+    /// Ses albums et EP qui ne sont pas dans les bacs.
+    private var missingReleases: [Release] {
+        guard let discography else { return [] }
+        return (discography.albums + discography.eps).filter { $0.inLibrary != true && $0.id != nil }
+    }
+
+    private func requestDiscography() {
+        let items = missingReleases.map { release in
+            BatchItem(musicbrainzId: release.id ?? "", albumTitle: release.title, artistMbid: artist.id,
+                      artistName: artist.name, year: release.year)
+        }
+        discographySent = "Envoi…"
+        Task {
+            if let answer = try? await client.requestDiscography(items) {
+                discographySent = answer.requested.map { "\($0) disque\($0 > 1 ? "s" : "") demandé\($0 > 1 ? "s" : "")" } ?? "Demandée"
+            } else {
+                discographySent = nil
+            }
         }
     }
 

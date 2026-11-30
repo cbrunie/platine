@@ -672,7 +672,8 @@ struct PlaylistView: View {
             },
             canPlay: !playable.isEmpty,
             play: { player.play(playable, source: source, using: client) },
-            shuffle: { player.play(playable.shuffled(), source: source, using: client) }
+            shuffle: { player.play(playable.shuffled(), source: source, using: client) },
+            loading: !loaded
         ) {
             PlaylistArtwork(covers: summary.covers)
         } actions: {
