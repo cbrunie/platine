@@ -23,6 +23,8 @@ struct TVNowPlaying: View {
     @State private var pushed: Route?
     @State private var hearts = Hearts()
     @State private var backdropImage: UIImage?
+    /// Le bras se lève avant que la pochette ne reprenne le disque.
+    @State private var lifting = false
     @FocusState private var focus: Focus?
     /// La pochette en cours glisse du carrousel à côté des paroles, et retour.
     @Namespace private var art
@@ -62,6 +64,17 @@ struct TVNowPlaying: View {
         // `-platineInfo YES` : le panneau « Infos » ouvert, pour les captures.
         .task { if UserDefaults.standard.bool(forKey: "platineInfo") { try? await Task.sleep(for: .seconds(8)); info = true } }
         #endif
+    }
+
+    /// Vers les pochettes : le bras se lève d'abord, puis la pochette remonte sur le disque.
+    private func toggleVinyl() {
+        guard turntable else { turntable = true; return }
+        lifting = true
+        Task {
+            try? await Task.sleep(for: .seconds(0.8))
+            turntable = false
+            lifting = false
+        }
     }
 
     private func wake() {
@@ -164,16 +177,22 @@ struct TVNowPlaying: View {
 
     private func cell(_ index: Int, _ track: Track) -> some View {
         Button { index == player.index ? player.toggle() : player.jump(to: index) } label: {
-            card(track, current: index == player.index)
+            card(track, current: index == player.index, index: index)
         }
         .buttonStyle(.bubble)
         .focused($focus, equals: .track(index))
         .matchedGeometryEffect(id: index == player.index ? "current" : "track\(index)", in: art)
     }
 
-    private func card(_ track: Track, current: Bool) -> some View {
-        CarouselCard(side: Self.side) {
-            Sleeve(cover: track.cover, side: Self.side, current: current, vinyl: turntable, playing: player.isPlaying)
+    private func card(_ track: Track, current: Bool, index: Int) -> some View {
+        let open = focus == .track(index)
+        let shelved = turntable && !current && !open
+        // En mode platine, une étagère : les autres disques serrés de côté, celui qu'on regarde de face,
+        // son disque sorti à gauche, qui pousse les voisins.
+        let width = !turntable || current ? Self.side : open ? Self.side * 1.3 : 150
+        return CarouselCard(side: Self.side, width: width) {
+            Sleeve(cover: track.cover, side: Self.side, current: current, vinyl: turntable, open: open,
+                   past: index < player.index, playing: player.isPlaying && !lifting)
         } caption: {
             VStack(spacing: 4) {
                 HStack(spacing: 8) {
@@ -185,9 +204,10 @@ struct TVNowPlaying: View {
                 Text(current && idle ? "\(track.artist) — \(track.album)" : track.artist)
                     .font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
             }
-            // Pendant « Infos », comme Musique : les pochettes seules.
-            .opacity(info ? 0 : 1)
+            // Pendant « Infos », comme Musique : les pochettes seules ; sur l'étagère, rien que les dos.
+            .opacity(info || shelved ? 0 : 1)
         }
+        .animation(.easeInOut(duration: 0.4), value: width)
     }
 
     // MARK: Commandes
@@ -294,7 +314,7 @@ struct TVNowPlaying: View {
                 Spacer()
                 HStack(spacing: 24) {
                 // Le nôtre, à part, juste avant ceux de Musique : la platine à la place de la pochette.
-                Button { turntable.toggle() } label: {
+                Button { toggleVinyl() } label: {
                     // La hauteur de la capsule à côté, l'icône à la taille des siennes.
                     Image(systemName: "opticaldisc").font(.system(size: 22, weight: .semibold)).frame(width: 68, height: 68)
                 }
@@ -405,40 +425,45 @@ private struct Equalizer: View {
     }
 }
 
-/// Une pochette du bac en mode platine, comme une étagère à vinyles, sans effets : au focus, le
-/// disque dépasse un peu sur le côté ; le morceau en cours a son disque sur la platine. Passer des
-/// pochettes au vinyle fait descendre la pochette ; revenir la fait remonter sur le disque.
+/// Une pochette en mode platine, sur l'étagère : de côté quand on ne la regarde pas ; de face au
+/// focus, son disque sorti par la gauche. Le morceau en cours a son disque sur la platine. Passer
+/// des pochettes au vinyle fait descendre la pochette ; revenir la fait remonter sur le disque.
 private struct Sleeve: View {
     let cover: String?
     let side: CGFloat
     let current: Bool
     /// Le mode platine.
     let vinyl: Bool
+    /// Regardée (au focus) : de face, le disque sorti.
+    let open: Bool
+    /// Déjà passée : à gauche de la platine.
+    let past: Bool
     let playing: Bool
 
-    @Environment(\.isFocused) private var focused
-
     private var onPlatter: Bool { current && vinyl }
-    private var peeking: Bool { vinyl && !current && focused }
+    private var shelved: Bool { vinyl && !current && !open }
 
     var body: some View {
         ZStack {
-            if onPlatter {
-                Turntable(cover: cover, isPlaying: playing, showsArm: true)
+            if current {
+                // Toujours là sous la pochette du morceau en cours : elle peut descendre ou remonter dessus.
+                Turntable(cover: cover, isPlaying: playing && vinyl, showsArm: true)
                     .frame(width: side * 0.96, height: side * 0.96)
-            } else if vinyl {
-                // Le disque rangé, qui dépasse au focus.
+                    .opacity(vinyl ? 1 : 0)
+            } else if vinyl, open {
+                // Sorti par la gauche, le disque dépasse de la pochette décalée à droite.
                 Disc(cover: cover)
                     .frame(width: side * 0.92, height: side * 0.92)
-                    .offset(x: peeking ? side * 0.12 : 0)
-                    .animation(.easeInOut(duration: 0.4), value: peeking)
+                    .offset(x: -side * 0.15)
+                    .transition(.offset(x: side * 0.3).combined(with: .opacity))
             }
             Cover(path: cover, size: side, radius: 12)
-                .opacity(onPlatter ? 0 : 1)
-                .offset(y: onPlatter ? side * 0.35 : 0)
+                .opacity(onPlatter ? 0 : shelved && past ? 0.45 : 1)
+                .offset(x: vinyl && open && !current ? side * 0.15 : 0, y: onPlatter ? side * 0.35 : 0)
+                // De côté sur l'étagère, tournée vers la platine.
+                .rotation3DEffect(.degrees(shelved ? (past ? 55 : -55) : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.25)
         }
-        .frame(width: side, height: side)
-        // Seul le passage pochettes ↔ vinyle s'anime ; un nouveau morceau se met en place tout de suite.
+        .animation(.easeInOut(duration: 0.4), value: open)
         .animation(.easeInOut(duration: 0.5), value: vinyl)
     }
 }
@@ -465,6 +490,8 @@ private struct Disc: View {
 /// Une case du carrousel : son visuel, qui grandit au focus, et sa légende dessous.
 private struct CarouselCard<Art: View, Caption: View>: View {
     let side: CGFloat
+    /// La place prise dans la rangée (l'étagère du mode platine la resserre ou l'élargit).
+    var width: CGFloat? = nil
     @ViewBuilder let art: Art
     @ViewBuilder let caption: Caption
     @Environment(\.isFocused) private var focused
@@ -473,10 +500,10 @@ private struct CarouselCard<Art: View, Caption: View>: View {
         // La pochette agrandie au focus (6 %) déborde de 3 % en bas : la légende s'écarte d'autant.
         VStack(spacing: focused ? 22 + side * 0.03 : 22) {
             art
-                .frame(width: side, height: side)
+                .frame(width: width ?? side, height: side)
                 .shadow(color: .black.opacity(focused ? 0.55 : 0.3), radius: focused ? 30 : 14, y: focused ? 20 : 8)
                 .scaleEffect(focused ? 1.06 : 1)
-            caption.frame(width: side)
+            caption.frame(width: width ?? side)
         }
         .animation(.easeOut(duration: 0.18), value: focused)
     }
