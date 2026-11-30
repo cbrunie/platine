@@ -308,8 +308,12 @@ struct TVNowPlaying: View {
 
     private func card(_ track: Track, current: Bool) -> some View {
         // Une ombre sous un disque qui tourne se recalcule à chaque trame.
-        CarouselCard(side: Self.side, shadowed: !(turntable && current)) {
-            Sleeve(cover: track.cover, side: Self.side, current: current, vinyl: turntable, playing: player.isPlaying && !lifting)
+        // Le disque n'est montré ici qu'à côté des paroles. Sous l'étagère du mode platine, le carrousel
+        // garde ses pochettes telles quelles : sinon, en revenant aux pochettes, celle du morceau en
+        // cours rejouait sa montée par le bas juste après celle de l'étagère.
+        let vinyl = turntable && lyrics
+        return CarouselCard(side: Self.side, shadowed: !(vinyl && current)) {
+            Sleeve(cover: track.cover, side: Self.side, current: current, vinyl: vinyl, playing: player.isPlaying && !lifting)
         } caption: {
             VStack(spacing: 4) {
                 HStack(spacing: 8) {
@@ -560,8 +564,8 @@ private struct Sleeve: View {
                     .frame(width: side * 0.96, height: side * 0.96)
             }
             Cover(path: cover, size: side, radius: 12)
+                // En fondu sur place : elle ne monte ni ne descend.
                 .opacity(onPlatter ? 0 : 1)
-                .offset(y: onPlatter ? side * 0.35 : 0)
         }
         .frame(width: side, height: side)
         .animation(.easeInOut(duration: 0.5), value: vinyl)

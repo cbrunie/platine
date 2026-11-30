@@ -133,7 +133,7 @@ struct VinylDeck: View {
         }
         .position(home)
         Cover(path: cover, size: Self.side, radius: 12)
-            .offset(y: sleeved ? 0 : 200)
+            // En fondu sur place : elle ne monte ni ne descend.
             .opacity(sleeved ? 1 : 0)
             .position(flying ? CGPoint(x: Self.openX, y: Self.side / 2) : home)
             .zIndex(600)
