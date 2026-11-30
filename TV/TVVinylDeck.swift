@@ -62,7 +62,9 @@ struct VinylDeck: View {
             }
             .offset(x: docked && shelf ? 0 : 260)
             .opacity(docked && shelf ? 1 : 0)
-            .animation(.easeInOut(duration: 0.45), value: shelf)
+            // L'étagère s'efface avant que la platine ne passe au centre, et ne revient qu'une fois
+            // la platine repartie à gauche : elles ne se croisent pas.
+            .animation(shelf ? .easeOut(duration: 0.35).delay(0.3) : .easeIn(duration: 0.18), value: shelf)
             captions
         }
         .frame(width: 1920, height: 630, alignment: .topLeading)
