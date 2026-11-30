@@ -167,7 +167,13 @@ struct TVNowPlaying: View {
                             .opacity(shelving ? 0 : 1)
                             .disabled(shelving)
                             .animation(.easeInOut(duration: 0.4), value: shelving)
-                        if shelving { deck.transition(.opacity) }
+                        // L'étagère se pose d'un coup (sa pochette couvre celle du carrousel, au même
+                        // endroit) et ne s'en va qu'une fois le carrousel revenu dessous : en fondu
+                        // croisé, la pochette s'éclaircissait un instant à chaque changement de mode.
+                        if shelving {
+                            deck.transition(.asymmetric(insertion: .identity,
+                                                        removal: .opacity.animation(.easeIn(duration: 0.15).delay(0.4))))
+                        }
                     }
                     .transition(.opacity)
                 }

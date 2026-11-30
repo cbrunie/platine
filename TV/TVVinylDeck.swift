@@ -40,7 +40,7 @@ struct VinylDeck: View {
 
     static let side: CGFloat = 520
     private static let platter: CGFloat = 560
-    private static let platterCenter = CGPoint(x: 370, y: 272)
+    private static let platterCenter = CGPoint(x: 356, y: 292)
     /// La pochette en cours dans le carrousel : au milieu, en haut du cadre.
     private static let carouselCenter = CGPoint(x: 960, y: 260)
     /// Le centre de la pochette qu'on regarde.
@@ -179,7 +179,8 @@ struct VinylDeck: View {
         if step < 0 {
             // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
-            return shelved(near: 845 - CGFloat(n - 1) * 36, angle: 74, z: 0,
+            // Au-delà de la troisième, elles s'effacent sur place : aucune ne glisse derrière la platine.
+            return shelved(near: 845 - CGFloat(min(n, 3) - 1) * 30, angle: 74, z: 0,
                            dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
@@ -234,7 +235,7 @@ struct VinylDeck: View {
         ZStack(alignment: .topLeading) {
             if queue.indices.contains(current) {
                 albumLabel(queue[current])
-                    .position(docked ? CGPoint(x: platterHome.x, y: platterHome.y - Self.platter / 2 - 26)
+                    .position(docked ? CGPoint(x: platterHome.x, y: platterHome.y - Self.platter / 2 - 50)
                               : CGPoint(x: Self.carouselCenter.x, y: -48))
                     .opacity(looking == nil ? 1 : 0)
             }
