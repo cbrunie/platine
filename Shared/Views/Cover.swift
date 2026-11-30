@@ -33,6 +33,22 @@ struct Cover: View {
 
     /// Une pochette depuis la mémoire, le disque ou le serveur, décodée hors du fil principal.
     /// `pixels` à 0 : la taille d'origine (écran verrouillé, CarPlay, teinte de l'album).
+    /// La pochette (ou la photo) floutée une fois pour toutes, en petit : un fond qui ne coûte rien
+    /// à afficher. Un `.blur` SwiftUI sur une image plein écran se recalcule à chaque trame, et sur
+    /// Apple TV le défilement en saccadait.
+    static func blurred(_ path: String, client: DroppedNeedle, radius: Double = 10) async -> UIImage? {
+        let key = "blur-\(radius)-\(path)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let small = await load(path, client: client, pixels: 320), let input = CIImage(image: small) else { return nil }
+        let result = await Task.detached(priority: .utility) { () -> UIImage? in
+            let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: radius).cropped(to: input.extent)
+            guard let cg = CIContext().createCGImage(blurred, from: input.extent) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
+        if let result { cache.setObject(result, forKey: key) }
+        return result
+    }
+
     static func load(_ path: String, client: DroppedNeedle, pixels: Int = 0) async -> UIImage? {
         if let cached = cache.object(forKey: key(path, pixels)) { return cached }
         let file = folder.appending(path: DroppedNeedle.fileName(path))

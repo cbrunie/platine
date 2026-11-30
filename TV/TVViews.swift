@@ -22,6 +22,7 @@ struct TVNowPlaying: View {
     @State private var info = false
     @State private var pushed: Route?
     @State private var hearts = Hearts()
+    @State private var backdropImage: UIImage?
     @FocusState private var focus: Focus?
     /// La pochette en cours glisse du carrousel à côté des paroles, et retour.
     @Namespace private var art
@@ -340,12 +341,14 @@ struct TVNowPlaying: View {
     private func backdrop(_ track: Track?) -> some View {
         ZStack {
             Color.base100
-            Cover(path: track?.cover, size: nil, radius: 0)
-                .scaleEffect(2)
-                .blur(radius: 80)
-                .opacity(0.4)
+            // Floutée une fois, en petit : un `.blur` plein écran se recalculait à chaque trame.
+            if let backdropImage { Image(uiImage: backdropImage).resizable().scaledToFill().scaleEffect(1.3).opacity(0.4) }
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.6), value: backdropImage)
+        .task(id: track?.cover) {
+            if let path = track?.cover { backdropImage = await Cover.blurred(path, client: client, radius: 16) }
+        }
     }
 }
 

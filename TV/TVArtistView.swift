@@ -18,9 +18,12 @@ struct TVArtistView: View {
     @State private var similar: [SimilarArtist] = []
     @State private var bio: String?
     /// Ses morceaux phares qu'on a, dans l'ordre du classement : nil tant qu'on cherche.
-    @State private var owned: [Track]?
+    @State private var owned: [Track]? { didSet { ownedKeys = Set((owned ?? []).map { Discography.titleKey($0.title) }) } }
+    /// Les titres qu'on a, rapprochés une fois : pas à chaque carte et à chaque rendu.
+    @State private var ownedKeys: Set<String> = []
     @State private var followed = false
     @State private var scrolled = false
+    @State private var blurred: UIImage?
     @State private var asking: PanelRequest?
     @State private var readsBio = false
     @State private var confirmsDiscography = false
@@ -79,10 +82,9 @@ struct TVArtistView: View {
         ZStack {
             Color.base100
             Cover(path: image, size: nil, radius: 0, fills: true)
-            // Le flou est fixe et passe en fondu : animer son rayon recalculerait l'image à chaque
-            // trame, et le défilement saccadait.
+            // Floutée une fois pour toutes, en petit, et passée en fondu : rien à recalculer en défilant.
             ZStack {
-                Cover(path: image, size: nil, radius: 0, fills: true).blur(radius: 50).scaleEffect(1.1)
+                if let blurred { Image(uiImage: blurred).resizable().scaledToFill() }
                 Color.black.opacity(0.35)
             }
             .opacity(scrolled ? 1 : 0)
@@ -90,6 +92,9 @@ struct TVArtistView: View {
         }
         .animation(.easeInOut(duration: 0.5), value: scrolled)
         .ignoresSafeArea()
+        .task(id: image) {
+            if let image { blurred = await Cover.blurred(image, client: client) }
+        }
     }
 
     private var header: some View {
@@ -345,10 +350,7 @@ struct TVArtistView: View {
         return (discography.albums + discography.eps + discography.singles).max { ($0.year ?? 0) < ($1.year ?? 0) }
     }
 
-    private func has(_ song: TopSong) -> Bool {
-        let key = Discography.titleKey(song.title)
-        return owned?.contains { Discography.titleKey($0.title) == key } ?? false
-    }
+    private func has(_ song: TopSong) -> Bool { ownedKeys.contains(Discography.titleKey(song.title)) }
 
     /// Un morceau qu'on a se lit, avec les suivants du classement qu'on a ; sinon on propose de le demander.
     private func open(_ song: TopSong) {
