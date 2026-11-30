@@ -40,7 +40,7 @@ struct VinylDeck: View {
 
     static let side: CGFloat = 520
     private static let platter: CGFloat = 560
-    private static let platterCenter = CGPoint(x: 370, y: 250)
+    private static let platterCenter = CGPoint(x: 370, y: 272)
     /// La pochette en cours dans le carrousel : au milieu, en haut du cadre.
     private static let carouselCenter = CGPoint(x: 960, y: 260)
     /// Le centre de la pochette qu'on regarde.
@@ -224,8 +224,27 @@ struct VinylDeck: View {
 
     // MARK: Légendes
 
+    /// Le nom de l'album, au-dessus de ce qui a le focus : la platine, ou la pochette qu'on regarde.
+    private func albumLabel(_ track: Track) -> some View {
+        Text(track.album).font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
+            .frame(width: Self.side + 80)
+    }
+
     private var captions: some View {
         ZStack(alignment: .topLeading) {
+            if queue.indices.contains(current) {
+                albumLabel(queue[current])
+                    .position(docked ? CGPoint(x: platterHome.x, y: platterHome.y - Self.platter / 2 - 26)
+                              : CGPoint(x: Self.carouselCenter.x, y: -48))
+                    .opacity(looking == nil ? 1 : 0)
+            }
+            if let looking, queue.indices.contains(looking) {
+                albumLabel(queue[looking])
+                    .position(x: Self.openX, y: -34)
+                    .id("album\(looking)")
+                    .transition(.identity)
+                    .animation(nil, value: looking)
+            }
             if queue.indices.contains(current) {
                 caption(queue[current], playing: true)
                     .position(docked ? CGPoint(x: platterHome.x, y: platterHome.y + Self.platter / 2 + 54)

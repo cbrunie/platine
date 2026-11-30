@@ -96,6 +96,12 @@ struct TVNowPlaying: View {
         }
     }
 
+    /// L'album de la pochette qui a le focus dans le carrousel.
+    private var focusedAlbum: String? {
+        guard case let .track(index) = focus, player.queue.indices.contains(index) else { return nil }
+        return player.queue[index].album
+    }
+
     /// L'étagère du mode platine remplace le carrousel (la file affichée, sans les paroles).
     private var shelving: Bool { turntable && !lyrics }
 
@@ -136,10 +142,13 @@ struct TVNowPlaying: View {
 
     private func page(_ track: Track) -> some View {
         VStack(spacing: 0) {
-            Text(track.album).font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
+            // L'album de la pochette au focus (sinon celui du morceau en cours), tout près au-dessus
+            // d'elle. En mode platine, l'étagère l'affiche elle-même, au-dessus de ce qu'on regarde.
+            Text(focusedAlbum ?? track.album).font(.system(size: 26)).foregroundStyle(.secondary).oneLine()
                 .frame(height: 36)
-                .opacity(info ? 0 : 1)
-                .padding(.top, 72)
+                .opacity(info || shelving ? 0 : 1)
+                .animation(.easeInOut(duration: 0.3), value: shelving)
+                .padding(.top, 102)
             Group {
                 if lyrics {
                     // Comme Musique : la pochette à gauche, les paroles à droite.
@@ -149,17 +158,27 @@ struct TVNowPlaying: View {
                             .transition(.opacity)
                     }
                     .padding(.horizontal, Self.margin)
-                } else if shelving {
-                    deck.transition(.opacity)
-                } else { carousel.transition(.opacity) }
+                    .transition(.opacity)
+                } else {
+                    // Le carrousel reste en place sous l'étagère du mode platine et passe en fondu :
+                    // la pochette en cours est au même endroit des deux côtés.
+                    ZStack(alignment: .top) {
+                        carousel
+                            .opacity(shelving ? 0 : 1)
+                            .disabled(shelving)
+                            .animation(.easeInOut(duration: 0.4), value: shelving)
+                        if shelving { deck.transition(.opacity) }
+                    }
+                    .transition(.opacity)
+                }
             }
-            // La pochette en cours est au même endroit des deux côtés : un fondu court suffit.
-            .animation(.easeInOut(duration: 0.22), value: shelving)
+            .animation(.easeInOut(duration: 0.3), value: shelving)
+            .animation(.easeInOut(duration: 0.3), value: lyrics)
             // En haut du cadre : allumer ou éteindre la file ne fait pas bouger la pochette en cours.
             .frame(height: 630, alignment: .top)
             // Pendant « Infos », le focus reste dans le panneau.
             .disabled(info)
-            .padding(.top, 62)
+            .padding(.top, 32)
             // Au repos, le bas effacé : le carrousel descend au milieu de l'écran.
             .offset(y: idle ? 70 : 0)
             // Sous le carrousel, tout s'efface au repos, sans que rien ne bouge.
