@@ -169,14 +169,17 @@ struct VinylDeck: View {
         let step = rank(index) - rank(looking)
         if step == 0 { return Pose(x: Self.openX, z: 500) }
         if step < 0 {
-            // À gauche de celle qu'on regarde, tout contre elle, en miroir du côté droit : d'un disque
-            // au suivant, chaque pochette ne bouge que d'un cran, sans traverser l'écran.
+            // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
-            return shelved(near: Self.openX - Self.side / 2 - 30 - CGFloat(n - 1) * 46, angle: 68, z: 100 + Double(n),
-                           dim: 0.2 + 0.1 * Double(n - 1), opacity: n <= 4 ? 1 : 0)
+            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 100 + Double(n),
+                           dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
+        // À droite, les suivantes passent devant celle qu'on regarde. En avançant, celle qui arrive
+        // glisse par-dessus celle qui part ; en reculant, c'est le même mouvement à l'envers : celle
+        // qui repart à droite reste devant, celle qui revient passe dessous. Sans cela, au retour,
+        // la pochette qui revenait semblait traverser la suivante.
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
-        return shelved(near: near, angle: 68, z: 100 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))
+        return shelved(near: near, angle: 68, z: 600 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))
     }
 
     private func sleeve(_ index: Int) -> some View {
