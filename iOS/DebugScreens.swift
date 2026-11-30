@@ -92,7 +92,7 @@ enum DebugScreen {
                 case "artist":
                     let pick = (UserDefaults.standard.string(forKey: "platineArtist") ?? "056e4f3e-d505-4dad-8ec1-d04f521cbb56|Daft Punk")
                         .split(separator: "|").map(String.init)
-                    ArtistView(artist: ArtistRef(id: pick[0], name: pick.count > 1 ? pick[1] : ""))
+                    artistPage(ArtistRef(id: pick[0], name: pick.count > 1 ? pick[1] : ""))
                 case "radio": RadioView(seedType: "artist", seedID: "056e4f3e-d505-4dad-8ec1-d04f521cbb56", title: "Daft Punk")
                 case "chart": ChartView(chart: .popular, title: "Populaire en ce moment")
                 case "mixes": MixesPreview()

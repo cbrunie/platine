@@ -6,7 +6,7 @@ extension View {
     func platineDestinations(ownHeader: Bool = false) -> some View {
         Group { if ownHeader { self } else { compactTitle() } }
             .navigationDestination(for: LocalAlbum.self) { AlbumView(album: $0) }
-            .navigationDestination(for: ArtistRef.self) { ArtistView(artist: $0) }
+            .navigationDestination(for: ArtistRef.self) { artistPage($0) }
             .navigationDestination(for: Route.self) { $0.page.compactTitle(pushed: true) }
     }
 
@@ -285,7 +285,7 @@ extension Track {
 
     /// La page de son artiste, si on la retrouve.
     var artistRoute: Route? {
-        artistRef.map { artist in Route("artist-\(artist.id)") { ArtistView(artist: artist) } }
+        artistRef.map { artist in Route("artist-\(artist.id)") { artistPage(artist) } }
     }
 
     private var artistRef: ArtistRef? { ArtistDirectory.shared.ref(id: artistID, named: artist) }
@@ -433,4 +433,13 @@ struct ExploreCard: View {
         .frame(width: width)
         .foregroundStyle(.primary)
     }
+}
+
+/// La page d'un artiste : celle de Musique sur Apple TV, celle de l'iPhone ailleurs.
+@ViewBuilder func artistPage(_ artist: ArtistRef) -> some View {
+    #if os(tvOS)
+    TVArtistView(artist: artist)
+    #else
+    ArtistView(artist: artist)
+    #endif
 }

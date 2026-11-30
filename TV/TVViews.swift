@@ -351,7 +351,7 @@ struct TVNowPlaying: View {
 
 /// Les boutons de Musique : un rond (ou une capsule) translucide, l'icône blanche ; au focus, blanc
 /// plein et l'icône noire. Sans la teinte de l'app, ni le plateau de tvOS.
-private struct RoundStyle: ButtonStyle {
+struct RoundStyle: ButtonStyle {
     enum Shape { case circle, capsule }
     var shape = Shape.circle
     /// Le rond translucide au repos ; sans lui, rien qu'au focus (les choix d'un sélecteur).
@@ -431,40 +431,78 @@ private struct CarouselCard<Art: View, Caption: View>: View {
 private struct TrackInfo: View {
     let track: Track
     let open: (Route) -> Void
-    @FocusState private var first: Bool
+
+    var body: some View {
+        TVPanel(cover: track.cover, title: track.title, subtitle: "\(track.artist) – \(track.album)",
+                detail: track.duration.map { Duration.seconds($0).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)) }) {
+            if let route = track.albumRoute {
+                Button { open(route) } label: { PanelLabel("Voir l'album", "music.note.square.stack") }.panelButton(first: true)
+            }
+            if let route = track.artistRoute {
+                Button { open(route) } label: { PanelLabel("Voir l'artiste", "music.microphone") }.panelButton()
+            }
+        }
+    }
+}
+
+/// Le panneau du bas de Musique (« Infos ») : une pochette, trois lignes, des actions à droite. Il
+/// sert aussi à demander un morceau qu'on n'a pas.
+struct TVPanel<Actions: View>: View {
+    let cover: String?
+    let title: String
+    let subtitle: String
+    let detail: String?
+    @ViewBuilder let actions: Actions
 
     var body: some View {
         HStack(spacing: 40) {
-            Cover(path: track.cover, size: 200, radius: 10)
+            Cover(path: cover, size: 200, radius: 10)
             VStack(alignment: .leading, spacing: 6) {
-                Text(track.title).font(.system(size: 31, weight: .semibold)).oneLine()
-                Text("\(track.artist) – \(track.album)").font(.system(size: 27)).foregroundStyle(.secondary).oneLine()
-                if let duration = track.duration {
-                    Text(Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
-                        .font(.system(size: 25)).padding(.top, 10)
-                }
+                Text(title).font(.system(size: 31, weight: .semibold)).oneLine()
+                Text(subtitle).font(.system(size: 27)).foregroundStyle(.secondary).oneLine()
+                if let detail { Text(detail).font(.system(size: 25)).padding(.top, 10) }
             }
             Spacer(minLength: 40)
-            VStack(spacing: 12) {
-                if let route = track.albumRoute { action("Voir l'album", "music.note.square.stack") { open(route) }.focused($first) }
-                if let route = track.artistRoute { action("Voir l'artiste", "music.microphone") { open(route) } }
-            }
-            .focusSection()
+            VStack(spacing: 12) { actions }.focusSection()
         }
         .padding(22)
         .padding(.trailing, 24)
         .frame(height: 246)
         .background(RoundedRectangle(cornerRadius: 40).fill(Color(red: 0.11, green: 0.12, blue: 0.15).opacity(0.94)))
-        .onAppear { first = true }
+    }
+}
+
+/// Une action du panneau : une capsule, l'icône et le texte.
+struct PanelLabel: View {
+    let title: String
+    let symbol: String
+
+    init(_ title: String, _ symbol: String) {
+        self.title = title
+        self.symbol = symbol
     }
 
-    private func action(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 16) { Image(systemName: symbol); Text(title) }
-                .font(.system(size: 27, weight: .medium))
-                .frame(width: 360, height: 72)
-        }
-        .buttonStyle(RoundStyle(shape: .capsule))
+    var body: some View {
+        HStack(spacing: 16) { Image(systemName: symbol); Text(title) }
+            .font(.system(size: 27, weight: .medium))
+            .frame(width: 360, height: 72)
+    }
+}
+
+extension View {
+    /// Le style des actions du panneau ; `first` prend le focus à l'ouverture.
+    func panelButton(first: Bool = false) -> some View { modifier(PanelButton(first: first)) }
+}
+
+private struct PanelButton: ViewModifier {
+    let first: Bool
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(RoundStyle(shape: .capsule))
+            .focused($focused)
+            .onAppear { if first { focused = true } }
     }
 }
 
