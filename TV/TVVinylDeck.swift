@@ -179,7 +179,7 @@ struct VinylDeck: View {
         if step < 0 {
             // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
-            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 0,
+            return shelved(near: 845 - CGFloat(n - 1) * 36, angle: 74, z: 0,
                            dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
@@ -213,7 +213,7 @@ struct VinylDeck: View {
         if let looking, queue.indices.contains(looking) {
             Disc(cover: queue[looking].cover)
                 .frame(width: Self.side * 0.92, height: Self.side * 0.92)
-                .position(x: Self.openX - (settled ? 170 : 0), y: Self.side / 2)
+                .position(x: Self.openX - (settled ? 150 : 0), y: Self.side / 2)
                 .opacity(settled ? 1 : 0)
                 // Juste derrière sa pochette.
                 .zIndex(-Double(rank(looking)) - 0.5)
