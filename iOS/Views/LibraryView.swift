@@ -180,8 +180,13 @@ struct AlbumsView: View {
     @AppStorage("albumsByArtist") private var byArtist = false
     @AppStorage("albumsSectioned") private var sectioned = true
     @State private var opened: LocalAlbum?
+    /// Les genres de l'accueil (ceux de la discothèque), et les albums du genre choisi.
+    @State private var genres: [String] = []
+    @State private var genre: String?
+    @State private var genreAlbums: [LocalAlbum]?
 
     private var tvSections: [(title: String?, items: [LocalAlbum])] {
+        if genre != nil { return [(nil, genreAlbums ?? [])] }
         let all = sections.flatMap(\.items)
         if sort == .listens { return [(nil, ranked)] }
         if byArtist {
@@ -200,41 +205,51 @@ struct AlbumsView: View {
     }
 
     private var tvBody: some View {
-        HStack(alignment: .top, spacing: 0) {
-            List {
-                filter("Titre", "textformat", sort == .name && !byArtist) { sort = .name; byArtist = false }
-                filter("Artiste", "music.microphone", sort == .name && byArtist) { sort = .name; byArtist = true }
-                filter("Écoutes", "chart.bar", sort == .listens) { sort = .listens }
+        TVFilterPage {
+            Section {
+                TVFilter("Titre", "textformat", on: genre == nil && sort == .name && !byArtist) { genre = nil; sort = .name; byArtist = false }
+                TVFilter("Artiste", "music.microphone", on: genre == nil && sort == .name && byArtist) { genre = nil; sort = .name; byArtist = true }
+                TVFilter("Écoutes", "chart.bar", on: genre == nil && sort == .listens) { genre = nil; sort = .listens }
             }
-            .filterList()
-            Group {
-                if ready {
-                    TVGrid(sections: tvSections, itemSize: TVGridCell<EmptyView>.size,
-                           toggle: sort == .listens ? nil : .init(title: sectioned ? "Sections" : "Grille",
-                                                                 symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") { sectioned.toggle() },
-                           select: { opened = $0 }) { album, focused in
-                        TVGridCell(title: album.name, subtitle: album.artistName, focused: focused) {
-                            Cover(path: album.cover, size: TVGridCell<EmptyView>.side, radius: 0)
-                        }
-                        .environment(\.client, client)
-                        // Une case réutilisée repart de zéro, sans la pochette de l'album d'avant.
-                        .id(album.id)
+            // Comme les genres des Films de Projecteur.
+            if !genres.isEmpty {
+                Section {
+                    ForEach(genres, id: \.self) { name in
+                        TVFilter(name.capitalized, MusicGenre.symbol(name), on: genre == name) { choose(genre: name) }
                     }
-                    .padding(.top, -TVGridStrip.height)
-                } else {
-                    TVGridSkeleton()
+                } header: {
+                    TVFilterHeader("Genres")
                 }
             }
-            .padding(.leading, -20)
+        } content: {
+            if ready, genre == nil || genreAlbums != nil {
+                TVGrid(sections: tvSections, itemSize: TVGridCell<EmptyView>.size,
+                       toggle: sort == .listens || genre != nil ? nil : .init(title: sectioned ? "Sections" : "Grille",
+                                                                            symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") { sectioned.toggle() },
+                       select: { opened = $0 }) { album, focused in
+                    TVGridCell(title: album.name, subtitle: album.artistName, focused: focused) {
+                        Cover(path: album.cover, size: TVGridCell<EmptyView>.side, radius: 0)
+                    }
+                    .environment(\.client, client)
+                    // Une case réutilisée repart de zéro, sans la pochette de l'album d'avant.
+                    .id(album.id)
+                }
+                .padding(.top, -TVGridStrip.height)
+            } else {
+                TVGridSkeleton()
+            }
         }
         .navigationDestination(item: $opened) { AlbumView(album: $0) }
+        .task { genres = (try? await client.home())?.topGenres?.items.map(\.name) ?? [] }
     }
 
-    private func filter(_ title: String, _ symbol: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            FilterRow(title: title, symbol: symbol) {
-                if on { Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary) }
-            }
+    /// Les albums qu'on a dans un genre, demandés au serveur.
+    private func choose(genre name: String) {
+        genre = name
+        genreAlbums = nil
+        Task {
+            let found = (try? await client.genre(name))?.library?.albums.map(\.album) ?? []
+            if genre == name { genreAlbums = found }
         }
     }
     #endif
@@ -349,8 +364,43 @@ struct ArtistsView: View {
 
     private var ready: Bool { loaded && (sort == .name || listens != nil || listensFailed) }
 
+    #if os(tvOS)
+    @AppStorage("artistsSectioned") private var sectioned = true
+    @State private var opened: ArtistRef?
+
+    /// Comme les albums : les tris à gauche, les artistes en médaillons sur la grille de Coulisse.
+    private var tvBody: some View {
+        TVFilterPage {
+            TVFilter("Nom", "textformat", on: sort == .name) { sort = .name }
+            TVFilter("Écoutes", "chart.bar", on: sort == .listens) { sort = .listens }
+        } content: {
+            if ready {
+                let all = sort == .listens ? [(nil, ranked)] : sectioned ? sections.map { ($0.letter, $0.items) } : [(nil, sections.flatMap(\.items))]
+                TVGrid(sections: all, itemSize: TVGridCell<EmptyView>.size,
+                       toggle: sort == .listens ? nil : .init(title: sectioned ? "Sections" : "Grille",
+                                                             symbol: sectioned ? "rectangle.grid.1x2" : "square.grid.3x3") { sectioned.toggle() },
+                       select: { artist in opened = ArtistDirectory.shared.ref(id: artist.musicbrainzArtistId, named: artist.name) }) { artist, focused in
+                    TVGridCell(title: artist.name, subtitle: "\(artist.albumCount ?? 0) album\((artist.albumCount ?? 0) > 1 ? "s" : "")", focused: focused) {
+                        Cover(path: ArtistDirectory.shared.ref(id: artist.musicbrainzArtistId, named: artist.name).map { DroppedNeedle.artistImage($0.id) },
+                              size: TVGridCell<EmptyView>.side, radius: TVGridCell<EmptyView>.side / 2)
+                    }
+                    .environment(\.client, client)
+                    .id(artist.id)
+                }
+                .padding(.top, -TVGridStrip.height)
+            } else {
+                TVGridSkeleton()
+            }
+        }
+        .navigationDestination(item: $opened) { artistPage($0) }
+    }
+    #endif
+
     var body: some View {
         Group {
+            #if os(tvOS)
+            tvBody
+            #else
             if ready, sort == .name {
                 // La liste par lettre de Coulisse, avec sa réglette par-dessus le bord droit.
                 LetterList(sections) { row($0) }
@@ -367,10 +417,13 @@ struct ArtistsView: View {
                 .defaultScrollAnchor(DebugScreen.anchor)
                 .scrollIndicators(.never)
             }
+            #endif
         }
         .pageBackground()
         .navigationTitle("Artistes")
+        #if !os(tvOS)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { SortMenu(sort: $sort) } }
+        #endif
         .task {
             guard sections.isEmpty else { return }
             await DroppedNeedle.$fromDisk.withValue(true) { await load() }
@@ -519,14 +572,21 @@ struct PlaylistsView: View {
     @State private var error: String?
     #if os(tvOS)
     @State private var opened: PlaylistSummary?
+    /// nil : toutes ; vrai : les miennes ; faux : partagées avec moi.
+    @State private var mine: Bool?
     #endif
 
     var body: some View {
         #if os(tvOS)
-        // La grille de Coulisse, comme les albums ; créer ou importer se fait sur l'iPhone.
-        Group {
+        // Les filtres à gauche et la grille de Coulisse, comme les albums ; créer ou importer se fait sur l'iPhone.
+        TVFilterPage {
+            TVFilter("Toutes", "music.note.list", on: mine == nil) { mine = nil }
+            TVFilter("Les miennes", "person", on: mine == true) { mine = true }
+            TVFilter("Partagées avec moi", "person.2", on: mine == false) { mine = false }
+        } content: {
             if let playlists {
-                TVGrid(sections: [(nil, playlists)], itemSize: TVGridCell<EmptyView>.size, select: { opened = $0 }) { playlist, focused in
+                let shown = playlists.filter { mine == nil || ($0.isOwner != false) == mine }
+                TVGrid(sections: [(nil, shown)], itemSize: TVGridCell<EmptyView>.size, select: { opened = $0 }) { playlist, focused in
                     TVGridCell(title: playlist.name, subtitle: playlist.isOwner == false ? "De \(playlist.ownerName ?? "quelqu'un")"
                                : "\(playlist.trackCount ?? 0) plages", focused: focused) {
                         PlaylistArtwork(covers: playlist.covers)
@@ -534,7 +594,7 @@ struct PlaylistsView: View {
                     .environment(\.client, client)
                     .id(playlist.id)
                 }
-                .padding(.top, 40 - TVGridStrip.height)
+                .padding(.top, -TVGridStrip.height)
             } else {
                 TVGridSkeleton()
             }
