@@ -176,18 +176,20 @@ struct VinylDeck: View {
         }
         let step = rank(index) - rank(looking)
         if step == 0 { return Pose(x: Self.openX, z: 500) }
+        // L'ordre d'empilement ne s'inverse jamais entre deux pochettes qui se chevauchent : des deux
+        // côtés, la plus proche de celle qu'on regarde est devant, et celle qu'on regarde devant
+        // toutes. Une pochette qui quitte une pile pour venir de face (ou l'inverse) était déjà
+        // devant ses voisines et le reste : rien ne passe « à travers » pendant le mouvement.
+        // (Avant, la pile de gauche était rangée à l'envers : la pochette qui en sortait sautait
+        // d'un coup devant celles qui la couvraient.)
         if step < 0 {
             // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
             let n = -step
-            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 100 + Double(n),
+            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 300 - Double(n),
                            dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
         }
-        // À droite, les suivantes passent devant celle qu'on regarde. En avançant, celle qui arrive
-        // glisse par-dessus celle qui part ; en reculant, c'est le même mouvement à l'envers : celle
-        // qui repart à droite reste devant, celle qui revient passe dessous. Sans cela, au retour,
-        // la pochette qui revenait semblait traverser la suivante.
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
-        return shelved(near: near, angle: 68, z: 600 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))
+        return shelved(near: near, angle: 68, z: 100 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))
     }
 
     private func sleeve(_ index: Int) -> some View {
