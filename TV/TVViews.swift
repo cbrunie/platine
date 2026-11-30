@@ -181,6 +181,9 @@ struct TVNowPlaying: View {
         }
         .buttonStyle(.bubble)
         .focused($focus, equals: .track(index))
+        // Sur l'étagère, chaque disque recouvre le fond de celui d'avant : plus loin de la platine,
+        // plus devant ; celui qu'on regarde passe devant tous.
+        .zIndex(!turntable ? 0 : focus == .track(index) && index != player.index ? 1000 : Double(abs(index - player.index)))
         .matchedGeometryEffect(id: index == player.index ? "current" : "track\(index)", in: art)
     }
 
@@ -189,7 +192,7 @@ struct TVNowPlaying: View {
         let shelved = turntable && !current && !open
         // En mode platine, une étagère : les autres disques serrés de côté, celui qu'on regarde de face,
         // son disque sorti à gauche, qui pousse les voisins.
-        let width = !turntable || current ? Self.side : open ? Self.side * 1.3 : 150
+        let width = !turntable ? Self.side : current ? Self.side * Sleeve.platter : open ? Self.side * 1.3 : Sleeve.spine
         return CarouselCard(side: Self.side, width: width) {
             Sleeve(cover: track.cover, side: Self.side, current: current, vinyl: turntable, open: open,
                    past: index < player.index, playing: player.isPlaying && !lifting)
@@ -440,6 +443,10 @@ private struct Sleeve: View {
     let past: Bool
     let playing: Bool
 
+    /// La platine, plus grande que les pochettes ; la tranche visible d'un disque rangé.
+    static let platter: CGFloat = 1.1
+    static let spine: CGFloat = 110
+
     private var onPlatter: Bool { current && vinyl }
     private var shelved: Bool { vinyl && !current && !open }
 
@@ -447,8 +454,10 @@ private struct Sleeve: View {
         ZStack {
             if current {
                 // Toujours là sous la pochette du morceau en cours : elle peut descendre ou remonter dessus.
+                // Agrandie surtout vers le haut : la légende dessous garde sa place.
                 Turntable(cover: cover, isPlaying: playing && vinyl, showsArm: true)
                     .frame(width: side * 0.96, height: side * 0.96)
+                    .scaleEffect(vinyl ? Self.platter : 1, anchor: UnitPoint(x: 0.5, y: 0.75))
                     .opacity(vinyl ? 1 : 0)
             } else if vinyl, open {
                 // Sorti par la gauche, le disque dépasse de la pochette décalée à droite.
@@ -458,10 +467,14 @@ private struct Sleeve: View {
                     .transition(.offset(x: side * 0.3).combined(with: .opacity))
             }
             Cover(path: cover, size: side, radius: 12)
-                .opacity(onPlatter ? 0 : shelved && past ? 0.45 : 1)
-                .offset(x: vinyl && open && !current ? side * 0.15 : 0, y: onPlatter ? side * 0.35 : 0)
-                // De côté sur l'étagère, tournée vers la platine.
-                .rotation3DEffect(.degrees(shelved ? (past ? 55 : -55) : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.25)
+                // Un rang de disques vu de la platine : le bord proche garde sa taille et sa place, le
+                // fond s'éloigne. Les disques passés, à gauche, font de même en miroir, plus sombres.
+                .brightness(shelved ? (past ? -0.3 : -0.08) : 0)
+                .rotation3DEffect(.degrees(shelved ? (past ? -60 : 60) : 0), axis: (x: 0, y: 1, z: 0),
+                                  anchor: past ? .trailing : .leading, perspective: 0.35)
+                .offset(x: shelved ? (past ? -1 : 1) * (side - Self.spine) / 2 : vinyl && open && !current ? side * 0.15 : 0,
+                        y: onPlatter ? side * 0.35 : 0)
+                .opacity(onPlatter ? 0 : 1)
         }
         .animation(.easeInOut(duration: 0.4), value: open)
         .animation(.easeInOut(duration: 0.5), value: vinyl)
