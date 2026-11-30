@@ -9,6 +9,8 @@ struct LyricsView: View {
     @Environment(Player.self) private var player
     @State private var lyrics: Lyrics?
     @State private var missing = false
+    /// Déjà calé sur la ligne en cours : la première fois on y saute, ensuite on défile.
+    @State private var placed = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -33,9 +35,16 @@ struct LyricsView: View {
                 .padding(.vertical, 60)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: current) { _, line in
+            // À l'ouverture au milieu d'un morceau, on arrive directement sur la ligne chantée : pas de
+            // défilement depuis le haut du texte. Ensuite, chaque ligne suivante défile.
+            .onChange(of: current, initial: true) { _, line in
                 guard let line else { return }
-                withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(line, anchor: .center) }
+                if placed {
+                    withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(line, anchor: .center) }
+                } else {
+                    proxy.scrollTo(line, anchor: .center)
+                    placed = true
+                }
             }
         }
         .overlay {
@@ -51,6 +60,7 @@ struct LyricsView: View {
         .task(id: track?.id) {
             lyrics = nil
             missing = false
+            placed = false
             guard let track else { return }
             do { lyrics = try await client.lyrics(track.id) } catch { missing = true }
         }

@@ -24,6 +24,8 @@ struct VinylDeck: View {
     /// On arrive du carrousel par le bouton de mode : la pochette glisse jusqu'à la platine. Sinon
     /// (on ouvre la page), la platine est déjà en place, sans mise en scène.
     var entrance = true
+    /// La file à l'écran. Éteinte, l'étagère sort par la droite ; la platine ne bouge pas.
+    var shelf = true
 
     /// La pochette du morceau en cours, posée sur la platine à l'arrivée puis descendue.
     @State private var sleeved = true
@@ -58,8 +60,9 @@ struct VinylDeck: View {
                 ForEach(shown, id: \.self) { index in sleeve(index) }
                 disc
             }
-            .offset(x: docked ? 0 : 260)
-            .opacity(docked ? 1 : 0)
+            .offset(x: docked && shelf ? 0 : 260)
+            .opacity(docked && shelf ? 1 : 0)
+            .animation(.easeInOut(duration: 0.45), value: shelf)
             captions
         }
         .frame(width: 1920, height: 630, alignment: .topLeading)
@@ -134,8 +137,9 @@ struct VinylDeck: View {
 
     /// Seulement ce qui peut se voir : une douzaine de pochettes autour de ce qu'on regarde.
     private var shown: [Int] {
-        let center = looking.map(rank) ?? 6
-        return queue.indices.filter { $0 > current && abs(rank($0) - center) <= 12 }
+        // Assez pour que le rang file hors de l'écran, à droite : une étagère sans fin.
+        let center = looking.map(rank) ?? 10
+        return queue.indices.filter { $0 > current && abs(rank($0) - center) <= 14 }
     }
 
     private struct Pose {
@@ -160,15 +164,16 @@ struct VinylDeck: View {
         guard let looking else {
             // Rien de regardé : les suivants rangés, les passés glissés derrière le premier.
             let ahead = rank(index)
-            return shelved(near: 1010 + CGFloat(ahead) * 46, angle: 62, z: 100 - Double(ahead), dim: 0.08 + 0.05 * Double(ahead))
+            return shelved(near: 1010 + CGFloat(ahead) * 46, angle: 62, z: 100 - Double(ahead), dim: 0.08 + 0.03 * Double(ahead))
         }
         let step = rank(index) - rank(looking)
         if step == 0 { return Pose(x: Self.openX, z: 500) }
         if step < 0 {
-            // À gauche de celle qu'on regarde : trois tranches serrées contre la platine.
+            // À gauche de celle qu'on regarde, tout contre elle, en miroir du côté droit : d'un disque
+            // au suivant, chaque pochette ne bouge que d'un cran, sans traverser l'écran.
             let n = -step
-            return shelved(near: 860 - CGFloat(n - 1) * 36, angle: 74, z: 100 + Double(n),
-                           dim: 0.3 + 0.12 * Double(n - 1), opacity: n <= 3 ? 1 : 0)
+            return shelved(near: Self.openX - Self.side / 2 - 30 - CGFloat(n - 1) * 46, angle: 68, z: 100 + Double(n),
+                           dim: 0.2 + 0.1 * Double(n - 1), opacity: n <= 4 ? 1 : 0)
         }
         let near = Self.openX + Self.side / 2 + 30 + Self.width(68) + CGFloat(step - 1) * 46
         return shelved(near: near, angle: 68, z: 100 - Double(step), dim: 0.2 + 0.06 * Double(step - 1))

@@ -97,7 +97,7 @@ struct TVNowPlaying: View {
     }
 
     /// L'étagère du mode platine remplace le carrousel (la file affichée, sans les paroles).
-    private var shelving: Bool { turntable && queue && !lyrics }
+    private var shelving: Bool { turntable && !lyrics }
 
     /// Gauche / droite sur l'étagère, qui ne tient que les morceaux à venir : de la platine au
     /// premier disque, puis de disque en disque ; à gauche du premier, on revient à la platine.
@@ -214,11 +214,11 @@ struct TVNowPlaying: View {
             } label: {
                 VinylDeck(queue: player.queue, current: player.index, browsing: browsing, active: deckFocused,
                           playing: player.isPlaying && !lifting, closing: closing, quiet: info, idle: idle,
-                          entrance: vinylEntrance)
+                          entrance: vinylEntrance, shelf: queue)
             }
             .buttonStyle(BareStyle())
             .focused($focus, equals: .control("deck"))
-            .onMoveCommand { if $0 == .right { browse(1) } }
+            .onMoveCommand { if $0 == .right, queue { browse(1) } }
         }
         // Le focus vient à l'étagère en arrivant, sauf s'il est sur un bouton (celui qui a changé de mode).
         .onAppear { if !onControl { focus = .control("deck") } }
@@ -230,6 +230,7 @@ struct TVNowPlaying: View {
             }
         }
         .onChange(of: player.index) { browsing = nil }
+        .onChange(of: queue) { browsing = nil }
     }
 
     /// Le focus est sur un bouton du bas, pas sur une pochette ni sur l'étagère.
